@@ -151,6 +151,22 @@ div.row{cursor:default}
 .cand .cs{grid-column:1/-1;font-size:12px;color:var(--muted)}
 #toast{display:none;position:fixed;left:16px;right:16px;bottom:calc(72px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:10px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:10}
 .empty{text-align:left}
+#printarea{display:none}
+@media print{
+  html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+  body>*:not(#printarea){display:none!important}
+  #printarea{display:block;color:#000;font-family:Arial,Helvetica,sans-serif;padding:8px}
+  #printarea h1{font-size:22px;margin:0 0 4px}
+  #printarea .dt{font-size:12px;color:#444;margin-bottom:14px}
+  #printarea .tms{display:flex;gap:16px}
+  #printarea .tm{flex:1;border:2px solid #000;border-radius:6px;padding:10px;break-inside:avoid}
+  #printarea .tm h2{font-size:17px;margin:0 0 8px;padding-bottom:4px;border-bottom:1px solid #000}
+  #printarea .tm h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin:10px 0 3px;color:#444}
+  #printarea .ln{font-size:14px;padding:2px 0}
+  #printarea .ln i{font-style:normal;font-size:11px;color:#555}
+  #printarea .bn{margin-top:14px;font-size:13px}
+  @page{margin:12mm}
+}
 </style>
 <meta name="theme-color" content="#0a58b5">
 <meta name="apple-mobile-web-app-title" content="Équipes">
@@ -164,6 +180,7 @@ div.row{cursor:default}
   <button data-tab="presences">Présences</button>
   <button data-tab="equipes">Équipes</button>
 </nav>
+<div id="printarea" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -428,6 +445,20 @@ function teamText(){
   if(bn.length)t+='\n\nBanc: '+bn.map(p=>p.n).join(', ');
   return t;
 }
+function printHtml(){
+  const sl=S.teams.slots,e=evalSlots(sl),esc2=esc;
+  const nm=id=>{const p=id&&P(id);if(!p)return '—';return esc2(p.n)+(p.s==='S'?' <i>(remplaçant)</i>':'');};
+  const f=(t,name)=>{
+    let x=`<div class="tm"><h2>${name} <span style="font-weight:400;font-size:13px">· force ${e.tot[t]}</span></h2><h3>Gardien</h3><div class="ln">${nm(sl.G[t])}</div><h3>Défense</h3>`;
+    for(let l=0;l<2;l++){const i=2*t+l;x+=`<div class="ln"><i>Paire ${l+1}</i> &nbsp; ${nm(sl.DG[i])} – ${nm(sl.DD[i])}</div>`;}
+    x+='<h3>Attaque</h3>';
+    for(let l=0;l<2;l++){const j=2*t+l;x+=`<div class="ln"><i>Trio ${l+1}</i> &nbsp; ${nm(sl.A[2*j])} – ${nm(sl.C[j])} – ${nm(sl.A[2*j+1])}</div>`;}
+    return x+'</div>';
+  };
+  const bn=S.teams.bench.map(P).filter(Boolean);
+  const d=new Date().toLocaleDateString('fr-CA',{dateStyle:'full'});
+  return `<h1>Équipes de hockey</h1><div class="dt">${esc2(d)}</div><div class="tms">${f(0,'Équipe blanche')}${f(1,'Équipe noire')}</div>${bn.length?`<div class="bn"><b>Banc:</b> ${bn.map(p=>esc2(p.n)).join(', ')}</div>`:''}`;
+}
 function viewTeams(){
   if(!S.teams)return `<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button></section>`;
   const e=evalSlots(S.teams.slots),diff=Math.abs(e.tot[0]-e.tot[1]);
@@ -446,6 +477,7 @@ function viewTeams(){
   h+=`<section class="card"><div class="balance"><div><h2>${lab}</h2><small class="hint">Blanc ${e.tot[0]} · Noir ${e.tot[1]}</small></div><div class="big">${diff}<small>d'écart</small></div></div>
     <p class="hint">Force des 4 paires: ${Math.min(...e.pair)} à ${Math.max(...e.pair)} · des 4 trios: ${Math.min(...e.trio)} à ${Math.max(...e.trio)}</p>
     <div class="row2"><button class="btn primary" data-a="form">Re-mélanger</button><button class="btn" data-a="copyTeams">Copier</button></div>
+    <button class="btn" data-a="printTeams">Enregistrer en PDF / Imprimer</button>
     <p class="hint">Maximum 10 joueurs et 1 gardien par équipe. Touche un joueur pour voir les échanges possibles avec un joueur de même position.</p>
     <p class="msg" role="status">${esc(S.msg)}</p>${S.fallback?`<textarea readonly rows="8" aria-label="Texte à copier">${esc(S.fallback)}</textarea>`:''}</section>`;
   h+=teamCard(0)+teamCard(1)+benchCard();
@@ -645,6 +677,11 @@ const A={
       if(best>=0){sl[k][best]=id;T.bench=T.bench.filter(x=>x!==id);S.sel=null;render();return;}
     }
     toast(`Aucune place libre à ce poste dans l'équipe ${t?'noire':'blanche'}. Touche un joueur de l'équipe pour proposer un échange.`);
+  },
+  printTeams(){
+    if(!S.teams)return;
+    const pa=$('#printarea');pa.innerHTML=printHtml();
+    try{window.print();}catch(e){toast('Impression non disponible ici. Utilise Copier.');}
   },
   copyTeams(){copy(teamText(),'Équipes copiées. Colle-les dans un texto.');},
   copyLink(){copy(location.href.split('#')[0]+'#d='+encList(),'Lien copié. Le destinataire reçoit l\'app avec ta liste.');},
