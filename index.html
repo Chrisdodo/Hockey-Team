@@ -155,17 +155,25 @@ div.row{cursor:default}
 @media print{
   html,body{height:auto!important;overflow:visible!important;background:#fff!important}
   body>*:not(#printarea){display:none!important}
-  #printarea{display:block;color:#000;font-family:Arial,Helvetica,sans-serif;padding:8px}
-  #printarea h1{font-size:22px;margin:0 0 4px}
-  #printarea .dt{font-size:12px;color:#444;margin-bottom:14px}
-  #printarea .tms{display:flex;gap:16px}
-  #printarea .tm{flex:1;border:2px solid #000;border-radius:6px;padding:10px;break-inside:avoid}
-  #printarea .tm h2{font-size:17px;margin:0 0 8px;padding-bottom:4px;border-bottom:1px solid #000}
-  #printarea .tm h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin:10px 0 3px;color:#444}
-  #printarea .ln{font-size:14px;padding:2px 0}
-  #printarea .ln i{font-style:normal;font-size:11px;color:#555}
-  #printarea .bn{margin-top:14px;font-size:13px}
-  @page{margin:12mm}
+  *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+  #printarea{display:block;
+    --bg:#e9eff5;--surface:#ffffff;--ink:#0e1b2a;--muted:#566879;--line:#d2dce6;
+    --accent:#0a58b5;--accent-ink:#ffffff;--kc:#8a3ea8;--sub:#c2570c;--subbg:#fdebd9;
+    --white-team:#ffffff;--white-ink:#0e1b2a;--black-team:#18232f;--black-ink:#f2f6fa;
+    color:var(--ink);background:#fff;font-family:var(--f-body)}
+  #printarea .ph{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:4px solid var(--accent);padding-bottom:6px;margin-bottom:12px}
+  #printarea .ph h1{font-family:var(--f-display);font-size:34px;text-transform:uppercase;letter-spacing:.06em;margin:0;line-height:1}
+  #printarea .ph div{font-size:13px;color:var(--muted);text-align:right}
+  #printarea .ph b{color:var(--ink);font-size:15px}
+  #printarea .tms{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  #printarea .team{break-inside:avoid}
+  #printarea .bench{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;break-inside:avoid}
+  #printarea .bench h3{font-family:var(--f-display);font-size:17px;text-transform:uppercase;letter-spacing:.1em;margin:0 0 6px}
+  #printarea .chips{display:flex;flex-wrap:wrap;gap:6px}
+  #printarea .chip{border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-weight:600;font-size:14px}
+  #printarea .chip.sub{border-color:var(--sub);background:var(--subbg);border-left-width:5px}
+  #printarea .leg{margin-top:10px;font-size:11px;color:var(--muted)}
+  @page{margin:10mm}
 }
 </style>
 <meta name="theme-color" content="#0a58b5">
@@ -446,18 +454,15 @@ function teamText(){
   return t;
 }
 function printHtml(){
-  const sl=S.teams.slots,e=evalSlots(sl),esc2=esc;
-  const nm=id=>{const p=id&&P(id);if(!p)return '—';return esc2(p.n)+(p.s==='S'?' <i>(remplaçant)</i>':'');};
-  const f=(t,name)=>{
-    let x=`<div class="tm"><h2>${name} <span style="font-weight:400;font-size:13px">· force ${e.tot[t]}</span></h2><h3>Gardien</h3><div class="ln">${nm(sl.G[t])}</div><h3>Défense</h3>`;
-    for(let l=0;l<2;l++){const i=2*t+l;x+=`<div class="ln"><i>Paire ${l+1}</i> &nbsp; ${nm(sl.DG[i])} – ${nm(sl.DD[i])}</div>`;}
-    x+='<h3>Attaque</h3>';
-    for(let l=0;l<2;l++){const j=2*t+l;x+=`<div class="ln"><i>Trio ${l+1}</i> &nbsp; ${nm(sl.A[2*j])} – ${nm(sl.C[j])} – ${nm(sl.A[2*j+1])}</div>`;}
-    return x+'</div>';
-  };
-  const bn=S.teams.bench.map(P).filter(Boolean);
+  const keep=S.sel;S.sel=null;
+  const e=evalSlots(S.teams.slots),diff=Math.abs(e.tot[0]-e.tot[1]);
+  const lab=diff<=1?'Très équilibré':diff<=3?'Équilibré':'Écart marqué';
+  const cards=teamCard(0)+teamCard(1);S.sel=keep;
+  const bn=S.teams.bench.map(P).filter(Boolean).sort(byName);
   const d=new Date().toLocaleDateString('fr-CA',{dateStyle:'full'});
-  return `<h1>Équipes de hockey</h1><div class="dt">${esc2(d)}</div><div class="tms">${f(0,'Équipe blanche')}${f(1,'Équipe noire')}</div>${bn.length?`<div class="bn"><b>Banc:</b> ${bn.map(p=>esc2(p.n)).join(', ')}</div>`:''}`;
+  return `<div class="ph"><h1>Équipes de hockey</h1><div><b>${esc(lab)} · ${e.tot[0]} vs ${e.tot[1]}</b><br>${esc(d)}</div></div><div class="tms">${cards}</div>`+
+    (bn.length?`<div class="bench"><h3>Banc (${bn.length})</h3><div class="chips">${bn.map(p=>`<span class="chip${p.s==='S'?' sub':''}">${esc(p.n)}${p.s==='S'?' · Rempl.':''}</span>`).join('')}</div></div>`:'')+
+    `<div class="leg">Les chiffres sont les cotes de talent. Orange = remplaçant. A/C = ailier qui peut jouer centre.</div>`;
 }
 function viewTeams(){
   if(!S.teams)return `<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button></section>`;
