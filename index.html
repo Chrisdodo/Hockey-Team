@@ -520,6 +520,7 @@ function lgCard(){
   return `<section class="card"><h2>Ligues</h2><p class="hint">${one?'Tu peux avoir plusieurs ligues, chacune avec sa liste de joueurs. Choisis ensuite la ligue pour former les équipes.':'Ligue actuelle: <b>'+esc(curL().name)+'</b>. Change de ligue avec le choix en haut de l\'écran.'}</p>
   <label class="fld"><span>Nom de la ligue</span><input id="ln" type="text" value="${esc(S.lgName)}" maxlength="40" placeholder="Ex.: Ligue du mardi"></label>
   <div class="row2"><button class="btn" data-a="addLeague">Nouvelle ligue</button><button class="btn" data-a="renameLeague">Renommer l'actuelle</button></div>
+  <button class="btn" data-a="addSample">Ajouter une ligue d'exemple</button>
   ${one?'':(S.confirmLg?`<p class="hint">Supprimer la ligue « ${esc(curL().name)} » et ses ${S.players.length} joueurs?</p><div class="row2"><button class="btn danger" data-a="delLeague">Oui, supprimer</button><button class="btn" data-a="noDelLeague">Annuler</button></div>`:`<button class="link" data-a="confLeague">Supprimer cette ligue</button>`)}</section>`;
 }
 function render(){
@@ -723,6 +724,13 @@ const A={
       if(best>=0){sl[k][best]=id;T.bench=T.bench.filter(x=>x!==id);S.sel=null;render();return;}
     }
     toast(`Aucune place libre à ce poste dans l'équipe ${t?'noire':'blanche'}. Touche un joueur de l'équipe pour proposer un échange.`);
+  },
+  addSample(){
+    if(S.leagues.length>=12){toast('Maximum de 12 ligues.');return;}
+    let name='Exemple',k=2;while(S.leagues.some(l=>l.name.toLowerCase()===name.toLowerCase()))name='Exemple '+(k++);
+    const pl=samples().map(p=>{const q={...p};delete q.ex;return q;}),present={};pl.forEach(p=>{present[p.id]=true;});
+    const id='l'+uid();S.leagues.push({id,name,players:pl,present});S.cur=id;S.teams=null;S.sel=null;S.editing=null;S.confirmLg=false;save();render();
+    toast('Ligue « '+name+' » ajoutée avec 22 joueurs.');
   },
   addLeague(){
     const n=(S.lgName||'').trim();
