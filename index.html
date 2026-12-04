@@ -239,7 +239,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const KEY='hockey-equipes-v2',OLDKEY='hockey-equipes-v1';
 const SHARE_LINK=true; /* vrai seulement dans la version hébergée à part */
-const S={players:[],present:{},tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
+const API_URL='https://hockey-liste.gpt19ir.workers.dev'; /* adresse du service partagé (Cloudflare Worker); vide = désactivé */
+const CLOUD=!!API_URL;
+const S={players:[],present:{},tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,group:null,admin:false,pin:'',cloud:{v:0,sig:'',dirty:false,online:null,updated:''},draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
 
 function samples(){
   const L=[['Marc','G',7],['Éric','G',5],['Simon','DG',8],['Patrick','DG',6],['Guy','DG',5],['Luc','DG',4],
@@ -258,9 +260,10 @@ function load(){
     }}}catch(e){}
   return false;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify({players:S.players,present:S.present}));}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({players:S.players,present:S.present}));}catch(e){}syncCheck();}
 if(!load()){S.players=samples();S.players.forEach(p=>{S.present[p.id]=true;});}
-try{const m=/^#d=([\w-]+)$/.exec(location.hash);if(m)S.incoming=decList(m[1]);}catch(e){S.incoming=null;}
+try{const m=/^#d=([\w-]+)$/.exec(location.hash);if(m&&!CLOUD)S.incoming=decList(m[1]);}catch(e){S.incoming=null;}
+if(CLOUD){try{S.pin=localStorage.getItem('hockey-pin')||'';S.admin=!!S.pin;S.cloud.v=+(localStorage.getItem('hockey-cloud-v')||0);S.cloud.sig=localStorage.getItem('hockey-cloud-sig')||'';S.cloud.dirty=S.admin&&S.cloud.sig!==rosterSig()&&S.players.some(p=>!p.ex);}catch(e){}}
 
 const P=id=>S.players.find(p=>p.id===id);
 const byName=(a,b)=>a.n.localeCompare(b.n,'fr');
@@ -272,13 +275,16 @@ const seg=(act,val,id,opts=SEGORD,lab=SEGL)=>`<div class="seg${opts.length===2?'
 
 /* ---------- Vue Joueurs ---------- */
 function viewPlayers(){
-  let h='';
-  if(S.incoming){
+  let h='';const ro=CLOUD&&!S.admin;
+  if(S.group&&!CLOUD){
+    h+=`<section class="card"><h2>Liste du groupe</h2><p class="hint">La liste du groupe (${S.group.list.length} joueurs) a changé. La mettre à jour remplace ta liste actuelle.</p><div class="row2"><button class="btn primary" data-a="applyGroup">Mettre à jour</button><button class="btn" data-a="skipGroup">Ignorer</button></div></section>`;
+  }
+  if(S.incoming&&!CLOUD){
     const n=S.incoming.filter(o=>o&&typeof o.n==='string'&&ORDER.includes(o.p)).length;
     h+=`<section class="card"><h2>Liste reçue</h2><p class="hint">On t'a envoyé une liste de ${n} joueurs. Importer l'ajoute à la tienne et met à jour les joueurs du même nom.</p><div class="row2"><button class="btn primary" data-a="applyIncoming">Importer la liste</button><button class="btn" data-a="dropIncoming">Ignorer</button></div></section>`;
   }
-  if(S.players.some(p=>p.ex))h+=`<div class="note"><span><strong>Joueurs d'exemple.</strong> Remplace-les par ta liste.</span><button class="link" data-a="clearEx">Retirer les exemples</button></div>`;
-  h+=`<section class="card"><h2>Ajouter un joueur</h2>
+  if(!ro&&S.players.some(p=>p.ex))h+=`<div class="note"><span><strong>Joueurs d'exemple.</strong> Remplace-les par ta liste.</span><button class="link" data-a="clearEx">Retirer les exemples</button></div>`;
+  if(!ro)h+=`<section class="card"><h2>Ajouter un joueur</h2>
   <label class="fld"><span>Nom</span><input id="dn" type="text" maxlength="40" autocomplete="off" placeholder="Ex.: Marc" value="${esc(S.draft.n)}"></label>
   <div class="fld"><span>Poste</span>${seg('draftPos',S.draft.p)}</div>
   <p class="hint">Un centre peut aussi jouer ailier.</p>
@@ -287,7 +293,7 @@ function viewPlayers(){
   <label class="fld"><span>Cote : <output id="dro">${S.draft.r}</output> sur 10</span><input id="dr" type="range" min="1" max="10" step="1" value="${S.draft.r}"></label>
   <p class="hint">1-3 débutant · 4-6 moyen · 7-8 fort · 9-10 très fort</p>
   <button class="btn primary" data-a="add">Ajouter</button></section>`;
-  if(!S.players.length)h+=`<p class="hint">Aucun joueur. Ajoute le premier ci-dessus.</p>`;
+  if(!S.players.length)h+=ro?`<p class="hint">La liste partagée est vide pour le moment.</p>`:`<p class="hint">Aucun joueur. Ajoute le premier ci-dessus.</p>`;
   ORDER.forEach(k=>{
     const L=S.players.filter(p=>p.p===k).sort(byRate);
     if(!L.length)return;
@@ -302,14 +308,14 @@ function viewPlayers(){
           <label class="fld"><span>Cote : <output id="ero">${p.r}</output> sur 10</span><input type="range" min="1" max="10" step="1" data-f="rate" data-id="${p.id}" value="${p.r}"></label>
           <div class="row2"><button class="btn danger" data-a="del" data-id="${p.id}">${S.confirmDel===p.id?'Confirmer':'Supprimer'}</button><button class="btn primary" data-a="done">Terminé</button></div></div>`;
       }else{
-        h+=`<button class="row${p.s==='S'?' sub':''}" data-a="edit" data-id="${p.id}"><span class="nm">${esc(p.n)}${p.ex?' <span class="hint">(exemple)</span>':''}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':p.p}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<span class="rt">${p.r}</span></button>`;
+        h+=`<${ro?'div':'button'} class="row${p.s==='S'?' sub':''}"${ro?'':` data-a="edit" data-id="${p.id}"`}><span class="nm">${esc(p.n)}${p.ex?' <span class="hint">(exemple)</span>':''}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':p.p}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<span class="rt">${p.r}</span></${ro?'div':'button'}>`;
       }
     });
     h+='</div>';
   });
-  h+=`<section class="card"><h2>Sauvegarde et partage</h2>
+  if(CLOUD)h+=cloudCard();else h+=`<section class="card"><h2>Sauvegarde et partage</h2>
   <p class="hint">La liste reste dans Safari sur ce téléphone. Copie-la pour la garder ou l'envoyer à un autre joueur.</p>
-  ${SHARE_LINK?'<button class="btn primary" data-a="copyLink">Copier le lien de partage</button><p class="hint">Le lien contient ta liste avec les cotes: ceux qui le reçoivent les verront.</p>':''}
+  ${SHARE_LINK?'<button class="btn primary" data-a="copyLink">Copier le lien de partage</button><p class="hint">Le lien contient ta liste avec les cotes: ceux qui le reçoivent les verront.</p><p class="hint">Liste du groupe: pour la publier à tous, copie la liste et colle-la dans le fichier joueurs.json du dépôt GitHub.</p>':''}
   <button class="btn" data-a="copyRoster">Copier la liste</button>
   <label class="fld"><span>Coller une liste</span><textarea id="imp" rows="3" placeholder="Colle ici la liste copiée"></textarea></label>
   <button class="btn" data-a="import">Importer (ajoute et met à jour)</button>
@@ -458,7 +464,7 @@ function render(){
     if(t==='joueurs')b.textContent='Joueurs';
     if(t==='equipes')b.textContent='Équipes';
   });
-  $('#sub').textContent=S.players.length+' joueurs';
+  setSub();
 }
 function setTab(t){S.tab=t;S.sel=null;S.msg='';S.fallback=null;S.editing=null;S.confirmDel=null;render();$('#main').scrollTop=0;}
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>{t.style.display='none';},3500);}
@@ -490,6 +496,89 @@ function mergeList(data){
   if(add+upd>0)S.players=S.players.filter(p=>!p.ex);
   S.teams=null;save();
   return {add,upd};
+}
+const GSIG='hockey-groupe-sig';
+const hashStr=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return String(h);};
+function normList(a){
+  return a.filter(o=>o&&typeof o.n==='string'&&ORDER.includes(o.p)).map(o=>({n:o.n.trim().slice(0,40),p:o.p,r:Math.min(10,Math.max(1,Math.round(Number(o.r))||5)),s:o.s==='S'?'S':'R',x:o.p==='A'&&!!o.x})).filter(o=>o.n);
+}
+function checkGroup(){
+  if(!SHARE_LINK||CLOUD||typeof fetch!=='function')return;
+  fetch('joueurs.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(a=>{
+    if(!Array.isArray(a))return;
+    const list=normList(a);if(!list.length)return;
+    const sig=hashStr(JSON.stringify(list));
+    let seen=null;try{seen=localStorage.getItem(GSIG);}catch(e){}
+    if(sig===seen)return;
+    S.group={list,sig};render();
+    if(S.tab!=='joueurs')toast('La liste du groupe a changé. Va dans Joueurs pour la mettre à jour.');
+  }).catch(()=>{});
+}
+const rosterSig=()=>JSON.stringify(S.players.filter(p=>!p.ex).map(p=>[p.n,p.p,p.r,p.s,p.p==='A'&&p.x?1:0]));
+const api=(method,path,body,pin)=>fetch(API_URL.replace(/\/$/,'')+path,{method,cache:'no-store',headers:Object.assign({},body?{'Content-Type':'application/json'}:{},pin?{'X-Admin-Pin':pin}:{}),body:body?JSON.stringify(body):undefined});
+function subText(){return S.players.length+' joueurs'+(CLOUD?(S.admin?(S.cloud.dirty?' · à publier':' · publié'):(S.cloud.online===false?' · hors ligne':' · partagée')):'');}
+function setSub(){const e=$('#sub');if(e)e.textContent=subText();}
+function lockAdmin(){S.admin=false;S.pin='';S.cloud.dirty=false;try{localStorage.removeItem('hockey-pin');}catch(e){}}
+function applyServer(d){
+  const list=normList(d.players||[]);
+  const old={};S.players.forEach(p=>{if(!p.ex)old[p.n.toLowerCase()]=p;});
+  const np=list.map(o=>{const e=old[o.n.toLowerCase()];return Object.assign({id:e?e.id:uid()},o);});
+  const present={};np.forEach(p=>{const e=old[p.n.toLowerCase()];present[p.id]=e?S.present[e.id]!==false:true;});
+  S.players=np;S.present=present;S.teams=null;S.sel=null;S.editing=null;
+  S.cloud.v=d.v||0;S.cloud.sig=rosterSig();S.cloud.dirty=false;
+  try{localStorage.setItem('hockey-cloud-v',String(S.cloud.v));localStorage.setItem('hockey-cloud-sig',S.cloud.sig);}catch(e){}
+  save();
+}
+function syncCheck(){
+  if(!CLOUD||!S.admin)return;
+  if(rosterSig()===S.cloud.sig)return;
+  S.cloud.dirty=true;
+  clearTimeout(syncCheck.t);syncCheck.t=setTimeout(push,900);
+  setSub();
+}
+async function push(){
+  if(!S.admin||!S.cloud.dirty)return;
+  const sig=rosterSig(),players=S.players.filter(p=>!p.ex).map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:p.p==='A'&&!!p.x}));
+  if(!players.length){S.cloud.dirty=false;setSub();return;}
+  try{
+    const r=await api('PUT','/',{base:S.cloud.v,players},S.pin);
+    if(r.status===401){lockAdmin();toast('Code admin refusé.');render();return;}
+    if(r.status===409){const c=await r.json();toast('La liste a été modifiée ailleurs. Elle a été rechargée.');if(c.current&&Array.isArray(c.current.players))applyServer(c.current);render();return;}
+    if(!r.ok)throw 0;
+    const d=await r.json();
+    S.cloud.v=d.v;S.cloud.sig=sig;S.cloud.online=true;S.cloud.updated=d.updated||'';S.cloud.dirty=rosterSig()!==sig;
+    try{localStorage.setItem('hockey-cloud-v',String(d.v));localStorage.setItem('hockey-cloud-sig',sig);}catch(e){}
+    if(S.cloud.dirty)syncCheck();
+  }catch(e){S.cloud.online=false;toast('Pas de connexion. La liste sera publiée au prochain changement.');}
+  setSub();
+}
+async function pull(){
+  if(!CLOUD)return;
+  try{
+    if(S.admin&&S.cloud.dirty)await push();
+    const r=await fetch(API_URL.replace(/\/$/,'')+'/',{cache:'no-store'});
+    if(!r.ok)throw 0;
+    const d=await r.json();
+    if(!Array.isArray(d.players))throw 0;
+    S.cloud.online=true;S.cloud.updated=d.updated||'';
+    if(d.v>0&&d.v!==S.cloud.v&&!(S.admin&&S.cloud.dirty)){
+      const changed=S.cloud.v>0;
+      applyServer(d);render();
+      if(changed)toast('Liste du groupe mise à jour.');
+    }else if(d.v===0&&S.admin&&S.players.some(p=>!p.ex)){S.cloud.sig='';syncCheck();setSub();}
+    else{setSub();}
+  }catch(e){S.cloud.online=false;setSub();}
+}
+function initCloud(){
+  if(!CLOUD)return;
+  if(S.admin)api('POST','/auth',null,S.pin).then(r=>{if(r.status===401){lockAdmin();toast('Code admin refusé.');render();}}).catch(()=>{});
+  pull();
+  if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();});
+}
+function cloudCard(){
+  const when=S.cloud.updated?` Mise à jour le ${new Date(S.cloud.updated).toLocaleString('fr-CA',{dateStyle:'medium',timeStyle:'short'})}.`:'';
+  if(S.admin)return `<section class="card"><h2>Mode admin</h2><p class="hint">Les changements faits ici sont publiés à tout le groupe. ${S.cloud.dirty?'Publication en attente…':'Tout est publié.'}${esc(when)}</p><div class="row2"><button class="btn" data-a="refresh">Actualiser</button><button class="btn" data-a="copyRoster">Copier la liste</button></div><button class="link" data-a="lock">Quitter le mode admin</button><p class="msg" role="status">${esc(S.msg)}</p>${S.fallback?`<textarea readonly rows="5" aria-label="Texte à copier">${esc(S.fallback)}</textarea>`:''}</section>`;
+  return `<section class="card"><h2>Liste du groupe</h2><p class="hint">${S.cloud.online===false?'Hors connexion: la dernière liste connue est affichée.':'Liste partagée, en lecture seule.'}${esc(when)}</p><button class="btn" data-a="refresh">Actualiser</button><label class="fld"><span>Code admin</span><input id="pin" type="password" autocomplete="off" placeholder="Pour modifier la liste"></label><button class="btn" data-a="unlock">Déverrouiller</button></section>`;
 }
 function exportText(){return JSON.stringify(S.players.map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:p.p==='A'&&!!p.x})));}
 
@@ -561,6 +650,27 @@ const A={
   copyLink(){copy(location.href.split('#')[0]+'#d='+encList(),'Lien copié. Le destinataire reçoit l\'app avec ta liste.');},
   applyIncoming(){const r=mergeList(S.incoming);S.incoming=null;clearHash();toast(`Liste importée: ${r.add} ajouté(s), ${r.upd} mis à jour.`);render();},
   dropIncoming(){S.incoming=null;clearHash();render();},
+  applyGroup(){
+    const g=S.group;if(!g)return;
+    const old={};S.players.forEach(p=>{if(!p.ex)old[p.n.toLowerCase()]=p;});
+    const np=g.list.map(o=>{const e=old[o.n.toLowerCase()];return {id:e?e.id:uid(),n:o.n,p:o.p,r:o.r,s:o.s,x:o.x};});
+    const present={};np.forEach(p=>{const e=old[p.n.toLowerCase()];present[p.id]=e?S.present[e.id]!==false:true;});
+    S.players=np;S.present=present;S.teams=null;S.sel=null;
+    try{localStorage.setItem(GSIG,g.sig);}catch(e){}
+    S.group=null;save();toast(`Liste du groupe appliquée: ${np.length} joueurs.`);render();
+  },
+  skipGroup(){if(S.group){try{localStorage.setItem(GSIG,S.group.sig);}catch(e){}}S.group=null;render();},
+  async refresh(){await pull();toast('Liste actualisée.');},
+  async unlock(){
+    const el=$('#pin'),pin=((el&&el.value)||'').trim();
+    if(!pin){toast('Entre le code admin.');return;}
+    try{const r=await api('POST','/auth',null,pin);if(!r.ok){toast('Code refusé.');return;}}
+    catch(e){toast('Impossible de joindre le service. Vérifie ta connexion.');return;}
+    S.pin=pin;S.admin=true;S.cloud.dirty=false;
+    try{localStorage.setItem('hockey-pin',pin);}catch(e){}
+    toast('Mode admin activé.');render();pull();
+  },
+  lock(){lockAdmin();render();},
   copyRoster(){copy(exportText(),'Liste copiée.');},
   import(){
     const box=$('#imp');let data;
@@ -574,6 +684,7 @@ const main=$('#main');
 main.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');
   if(!el||el.dataset.a==='tog'||el.disabled)return;
+  if(CLOUD&&!S.admin&&['add','edit','del','setPos','setStat','clearEx','import','draftPos','draftStat'].includes(el.dataset.a))return;
   const fn=A[el.dataset.a];if(fn)fn(el);
 });
 main.addEventListener('change',e=>{
@@ -595,6 +706,8 @@ main.addEventListener('input',e=>{
 main.addEventListener('focusin',e=>{if(e.target.matches('textarea[readonly]'))e.target.select();});
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)setTab(b.dataset.tab);});
 render();
+checkGroup();
+initCloud();
 })();
 </script>
 </body>
