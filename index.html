@@ -261,6 +261,32 @@ function pickPlayers(list){
   const cc=shuffle(by.C.concat(by.A.filter(p=>p.x))).sort((x,y)=>(x.p==='C'?0:1)-(y.p==='C'?0:1)||tier(x)-tier(y));
   cc.slice(0,4).forEach(p=>{role[p.id]='C';});
   sh([...by.C,...by.A].filter(p=>!role[p.id])).slice(0,8).forEach(p=>{role[p.id]='A';});
+  /* Jamais de trou à l'avant: s'il manque des attaquants, des défenseurs jouent ailier.
+     On prend d'abord ceux qui seraient au banc, puis (en jouant avec moins de défenseurs)
+     les remplaçants, puis les réguliers du côté qui en a le plus. */
+  let need=12-Object.values(role).filter(v=>v==='C'||v==='A').length;
+  if(need>0){
+    const D=by.DG.concat(by.DD);
+    const side=k=>Object.keys(role).filter(i=>role[i]===k).length;
+    const bench=shuffle(D.filter(p=>!role[p.id])).sort((x,y)=>tier(x)-tier(y));
+    const sub=shuffle(D.filter(p=>role[p.id]&&tier(p)===1));
+    const reg=shuffle(D.filter(p=>role[p.id]&&tier(p)===0));
+    bench.forEach(p=>{if(need>0){role[p.id]='A';need--;}});
+    /* On garde au moins 4 défenseurs (2 par équipe): au-delà, un trou à l'avant est préférable à zéro défense */
+    const nD=()=>Object.values(role).filter(v=>v==='DG'||v==='DD').length;
+    sub.forEach(p=>{if(need>0&&nD()>4){role[p.id]='A';need--;}});
+    while(need>0&&reg.length&&nD()>4){
+      const g=side('DG'),d=side('DD'),k=g>=d?'DG':'DD';
+      let i=reg.findIndex(p=>role[p.id]===k);if(i<0)i=0;
+      role[reg.splice(i,1)[0].id]='A';need--;
+    }
+  }
+  /* Avant complet mais pas assez de centres: les meilleurs ailiers jouent au centre plutôt que de laisser un trou */
+  const nC=()=>Object.values(role).filter(v=>v==='C').length;
+  if(nC()<4){
+    const w=list.filter(p=>role[p.id]==='A').sort((x,y)=>y.r-x.r);
+    w.forEach(p=>{if(nC()<4&&Object.values(role).filter(v=>v==='C'||v==='A').length===12){role[p.id]='C';}});
+  }
   return role;
 }
 /*END*/
@@ -438,7 +464,7 @@ function slot(id,cap){
   const p=id&&P(id);
   if(!p)return `<div class="slot empty"><span class="cap"><span class="cl"><b class="pos ${cap}">${cap}</b></span></span><span class="nm2">Libre</span></div>`;
   const sub=p.s==='S';
-  return `<button class="slot${sub?' sub':''}${S.sel===id?' sel':''}" data-a="sel" data-id="${id}"><span class="cap"><span class="cl"><b class="pos ${cap}">${cap}</b>${p.p==='C'&&cap==='A'?'<i class="tg">Centre</i>':''}${p.p==='A'&&p.x?'<i class="tg ac">A/C</i>':''}${(cap==='DG'||cap==='DD')&&p.p!==cap?`<i class="tg">Joue ${cap==='DG'?'gauche':'droite'}</i>`:''}${sub?'<i class="tg sub">Rempl.</i>':''}</span><span class="rt2">${p.r}</span></span><span class="nm2">${esc(p.n)}</span></button>`;
+  return `<button class="slot${sub?' sub':''}${S.sel===id?' sel':''}" data-a="sel" data-id="${id}"><span class="cap"><span class="cl"><b class="pos ${cap}">${cap}</b>${p.p==='C'&&cap==='A'?'<i class="tg">Centre</i>':''}${p.p==='A'&&p.x?'<i class="tg ac">A/C</i>':''}${(cap==='A'||cap==='C')&&(p.p==='DG'||p.p==='DD')?'<i class="tg">Défenseur</i>':''}${cap==='C'&&p.p==='A'&&!p.x?'<i class="tg">Ailier</i>':''}${(cap==='DG'||cap==='DD')&&p.p!==cap?`<i class="tg">Joue ${cap==='DG'?'gauche':'droite'}</i>`:''}${sub?'<i class="tg sub">Rempl.</i>':''}</span><span class="rt2">${p.r}</span></span><span class="nm2">${esc(p.n)}</span></button>`;
 }
 function teamCard(t){
   const sl=S.teams.slots,e=evalSlots(sl),name=t?'Noir':'Blanc',cls=t?'b':'w';
