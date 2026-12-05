@@ -515,6 +515,128 @@ function printHtml(){
     (bn.length?`<div class="bench"><h3>Banc (${bn.length})</h3><div class="chips">${bn.map(p=>`<span class="chip${p.s==='S'?' sub':''}">${esc(p.n)}${p.s==='S'?' · Rempl.':''}</span>`).join('')}</div></div>`:'')+
     `<div class="leg">Les chiffres sont les cotes de talent. Orange = remplaçant. A/C = ailier qui peut jouer centre.</div>`;
 }
+
+/* ---------- PDF: dessiné directement (sans passer par l'impression du navigateur, peu fiable sur iPhone) ---------- */
+function drawPage(){
+  const W=1224,H=1584,M=50,SC=2,cv=document.createElement('canvas');
+  cv.width=W*SC;cv.height=H*SC;
+  const c=cv.getContext('2d');c.scale(SC,SC);
+  const COND="'Barlow Condensed','Arial Narrow',Arial,sans-serif",BODY="'Barlow',Arial,Helvetica,sans-serif";
+  const INK='#0e1b2a',MUTED='#566879',LINE='#d2dce6',ACC='#0a58b5',SUB='#c2570c',SUBBG='#fdebd9';
+  const KC={G:'#0b7285',DG:'#0a58b5',DD:'#0a58b5',A:'#17784a',C:'#8a3ea8'};
+  const rr=(x,y,w,h,r)=>{c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();};
+  const txt=(t,x,y,font,color,align)=>{c.font=font;c.fillStyle=color;c.textAlign=align||'left';c.textBaseline='alphabetic';c.fillText(t,x,y);};
+  const fit=(t,maxW,size,min,weight,fam)=>{let z=size;do{c.font=`${weight} ${z}px ${fam}`;if(c.measureText(t).width<=maxW||z<=min)break;z--;}while(true);return `${weight} ${z}px ${fam}`;};
+  c.fillStyle='#fff';c.fillRect(0,0,W,H);
+  const e=evalSlots(S.teams.slots),sl=S.teams.slots,diff=Math.abs(e.tot[0]-e.tot[1]);
+  const lab=diff<=1?'Très équilibré':diff<=3?'Équilibré':'Écart marqué';
+  txt(curL().name.toUpperCase(),M,100,fit(curL().name.toUpperCase(),W-2*M-330,52,26,700,COND),INK);
+  txt(`${lab} · ${e.tot[0]} vs ${e.tot[1]}`,W-M,78,`700 24px ${BODY}`,INK,'right');
+  txt(new Date().toLocaleDateString('fr-CA',{dateStyle:'full'}),W-M,106,`500 19px ${BODY}`,MUTED,'right');
+  c.fillStyle=ACC;c.fillRect(M,120,W-2*M,6);
+  const tagsFor=(p,cap)=>{
+    const t=[],D=p.p==='DG'||p.p==='DD';
+    if(p.p==='C'&&cap==='A')t.push('Centre');
+    if(p.p==='A'&&p.x)t.push('A/C');
+    if((cap==='A'||cap==='C')&&D)t.push('Défenseur');
+    if(cap==='C'&&p.p==='A'&&!p.x)t.push('Ailier');
+    if((cap==='DG'||cap==='DD')&&p.p!==cap)t.push('Joue '+(cap==='DG'?'gauche':'droite'));
+    if(p.s==='S')t.push('Rempl.');
+    return t;
+  };
+  const CH=92;
+  const cell=(x,y,w,id,cap)=>{
+    const p=id&&P(id);
+    rr(x,y,w,CH,10);
+    if(!p){c.fillStyle='#f6f9fc';c.fill();c.setLineDash([6,5]);c.strokeStyle=LINE;c.lineWidth=2;c.stroke();c.setLineDash([]);
+      txt(cap,x+14,y+30,`700 18px ${BODY}`,KC[cap]||MUTED);txt('Libre',x+14,y+72,`italic 500 24px ${BODY}`,MUTED);return;}
+    const sub=p.s==='S';
+    c.fillStyle=sub?SUBBG:'#fff';c.fill();c.strokeStyle=sub?SUB:LINE;c.lineWidth=2;c.stroke();
+    if(sub){c.save();rr(x,y,w,CH,10);c.clip();c.fillStyle=SUB;c.fillRect(x,y,8,CH);c.restore();}
+    const px=x+(sub?18:14);
+    txt(cap,px,y+27,`700 19px ${BODY}`,KC[cap]||INK);
+    c.font=`700 19px ${BODY}`;const cw=c.measureText(cap).width;
+    const tg=tagsFor(p,cap).join(' · ');
+    if(tg){const mw=w-(px-x)-cw-70;txt(tg,px+cw+8,y+27,fit(tg,Math.max(40,mw),14,10,600,BODY),sub?SUB:MUTED);}
+    txt(String(p.r),x+w-12,y+34,`700 34px ${COND}`,INK,'right');
+    txt(p.n,px,y+CH-16,fit(p.n,w-(px-x)-12,30,15,700,BODY),INK);
+  };
+  const cw=(W-2*M-30)/2,Y0=156;
+  const card=(t,x0)=>{
+    const name=t?'NOIR':'BLANC',g=e.cnt[t].G,sk=e.n[t]-g,avg=e.n[t]?(e.tot[t]/e.n[t]).toFixed(1):'0';
+    const hc=t?'#18232f':'#fff',hi=t?'#f2f6fa':INK,bd=t?'#18232f':INK;
+    const HH=100;let y=Y0;
+    const bodyH=12+(36+CH+10)+(36+2*(28+CH+10))+(36+2*(28+CH+10))+4;
+    rr(x0,y,cw,HH+bodyH,14);c.fillStyle='#f6f9fc';c.fill();
+    c.save();rr(x0,y,cw,HH+bodyH,14);c.clip();c.fillStyle=hc;c.fillRect(x0,y,cw,HH);c.restore();
+    rr(x0,y,cw,HH+bodyH,14);c.strokeStyle=bd;c.lineWidth=4;c.stroke();
+    txt(name,x0+24,y+64,`700 48px ${COND}`,hi);
+    txt(String(e.tot[t]),x0+cw-24,y+60,`700 60px ${COND}`,hi,'right');
+    txt(`${sk} joueurs + ${g} G · moy. ${avg}`,x0+cw-24,y+86,`500 17px ${BODY}`,t?'#b9c6d3':MUTED,'right');
+    y+=HH+12;
+    const ix=x0+14,iw=cw-28;
+    const sec=(title,sum)=>{txt(title.toUpperCase(),ix,y+24,`700 21px ${COND}`,MUTED);txt(String(sum),ix+iw,y+24,`700 21px ${COND}`,INK,'right');c.fillStyle=LINE;c.fillRect(ix,y+30,iw,2);y+=36;};
+    const row=(label,sum,items)=>{
+      if(label){txt(label,ix,y+20,`600 17px ${BODY}`,MUTED);if(sum!==null)txt(String(sum),ix+iw,y+20,`700 19px ${BODY}`,INK,'right');y+=28;}
+      const n=items.length,gap=8,w=(iw-gap*(n-1))/n;
+      items.forEach((it,i)=>cell(ix+i*(w+gap),y,w,it.id,it.cap));
+      y+=CH+10;
+    };
+    sec('Gardien',e.sum[t].G);row(null,null,[{id:sl.G[t],cap:'G'}]);
+    sec('Défense',e.sum[t].DG+e.sum[t].DD);
+    for(let l=0;l<2;l++){const i=2*t+l;row('Paire '+(l+1),e.pair[i],[{id:sl.DG[i],cap:'DG'},{id:sl.DD[i],cap:'DD'}]);}
+    sec('Attaque',e.sum[t].C+e.sum[t].A);
+    for(let l=0;l<2;l++){const j=2*t+l;row('Trio '+(l+1),e.trio[j],[{id:sl.A[2*j],cap:'A'},{id:sl.C[j],cap:'C'},{id:sl.A[2*j+1],cap:'A'}]);}
+    return y;
+  };
+  const yEnd=Math.max(card(0,M),card(1,M+cw+30));
+  const bn=S.teams.bench.map(P).filter(Boolean).sort(byName);
+  let y=yEnd+36;
+  if(bn.length){
+    txt(`BANC (${bn.length})`,M,y+8,`700 30px ${COND}`,INK);y+=30;
+    let x=M,shown=0;c.font=`600 22px ${BODY}`;
+    for(const p of bn){
+      const t=p.n+(p.s==='S'?' · Rempl.':''),w=c.measureText(t).width+30;
+      if(x+w>W-M){x=M;y+=52;}
+      if(y+44>H-90){txt(`+ ${bn.length-shown} autres`,x,y+30,`600 22px ${BODY}`,MUTED);break;}
+      rr(x,y,w,44,10);c.fillStyle=p.s==='S'?SUBBG:'#fff';c.fill();c.strokeStyle=p.s==='S'?SUB:LINE;c.lineWidth=2;c.stroke();
+      txt(t,x+15,y+30,`600 22px ${BODY}`,p.s==='S'?SUB:INK);
+      x+=w+10;shown++;
+    }
+  }
+  txt('Les chiffres sont les cotes de talent. Orange = remplaçant. A/C = ailier qui peut jouer centre.',M,H-40,`500 17px ${BODY}`,MUTED);
+  return cv;
+}
+function jpegToPdf(jb,w,h){
+  const enc=new TextEncoder(),parts=[],off=[];let len=0;
+  const push=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length;};
+  push('%PDF-1.4\n');
+  off[1]=len;push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  off[2]=len;push('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+  off[3]=len;push('3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n');
+  off[4]=len;push(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jb.length} >>\nstream\n`);push(jb);push('\nendstream\nendobj\n');
+  const ct='q 612 0 0 792 0 0 cm /Im0 Do Q';
+  off[5]=len;push(`5 0 obj\n<< /Length ${ct.length} >>\nstream\n${ct}\nendstream\nendobj\n`);
+  const xr=len;let x='xref\n0 6\n0000000000 65535 f \n';for(let i=1;i<=5;i++)x+=String(off[i]).padStart(10,'0')+' 00000 n \n';
+  push(x+`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
+  const out=new Uint8Array(len);let p=0;parts.forEach(b=>{out.set(b,p);p+=b.length;});return out;
+}
+function exportPdf(){
+  const cv=drawPage();
+  const b64=cv.toDataURL('image/jpeg',0.92).split(',')[1],bin=atob(b64),jb=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)jb[i]=bin.charCodeAt(i);
+  const pdf=jpegToPdf(jb,cv.width,cv.height);
+  const fname=('Equipes '+curL().name+' '+new Date().toISOString().slice(0,10)).replace(/[^\p{L}\p{N} ._-]/gu,'').trim()+'.pdf';
+  const blob=new Blob([pdf],{type:'application/pdf'});
+  let file=null;try{file=new File([blob],fname,{type:'application/pdf'});}catch(e){}
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:fname}).catch(()=>{});
+    return;
+  }
+  const u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=fname;a.rel='noopener';document.body.appendChild(a);a.click();
+  setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},8000);
+}
 function viewTeams(){
   if(!S.teams)return `<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button></section>`;
   const e=evalSlots(S.teams.slots),diff=Math.abs(e.tot[0]-e.tot[1]);
@@ -533,7 +655,7 @@ function viewTeams(){
   h+=`<section class="card"><div class="balance"><div><h2>${lab}</h2><small class="hint">Blanc ${e.tot[0]} · Noir ${e.tot[1]}</small></div><div class="big">${diff}<small>d'écart</small></div></div>
     <p class="hint">Force des 4 paires: ${Math.min(...e.pair)} à ${Math.max(...e.pair)} · des 4 trios: ${Math.min(...e.trio)} à ${Math.max(...e.trio)}</p>
     <div class="row2"><button class="btn primary" data-a="form">Re-mélanger</button><button class="btn" data-a="copyTeams">Copier</button></div>
-    <button class="btn" data-a="printTeams">Enregistrer en PDF / Imprimer</button>
+    <button class="btn" data-a="printTeams">Enregistrer en PDF</button>
     <p class="hint">Maximum 10 joueurs et 1 gardien par équipe. Touche un joueur pour voir les échanges possibles avec un joueur de même position.</p>
     <p class="msg" role="status">${esc(S.msg)}</p>${S.fallback?`<textarea readonly rows="8" aria-label="Texte à copier">${esc(S.fallback)}</textarea>`:''}</section>`;
   h+=teamCard(0)+teamCard(1)+benchCard();
@@ -824,6 +946,7 @@ const A={
   },
   printTeams(){
     if(!S.teams)return;
+    try{exportPdf();return;}catch(e){}
     const pa=$('#printarea');pa.innerHTML=printHtml();
     /* Garantit une seule feuille: on mesure la hauteur à la largeur d'impression et on réduit au besoin */
     try{
