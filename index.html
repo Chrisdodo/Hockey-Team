@@ -42,7 +42,11 @@ h1,h2,h3{font-family:var(--f-display);font-weight:700;margin:0;text-wrap:balance
 button,input,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
-.top{padding:calc(12px + env(safe-area-inset-top)) 16px 10px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.top{padding:calc(12px + env(safe-area-inset-top)) 16px 10px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
+.hrbtn{font:600 12px var(--f-body);border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:4px 10px;cursor:pointer;min-height:30px}
+.hrbtn[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#sub{flex:1 1 auto;text-align:right}
+body.hr .rt,body.hr .rt2,body.hr .lbl b,body.hr .sec>span:last-child,body.hr .team .tot,body.hr .cand .cr,body.hr .cand .cs,body.hr .balance .big,body.hr .balance small,body.hr .ratehint{display:none!important}
 .top h1{font-size:26px;line-height:1}
 .top span{color:var(--muted);font-size:14px}
 main>*{flex:none}
@@ -185,7 +189,7 @@ div.row{cursor:default}
 <link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAADTUlEQVR42u3dv23bQBTA4dPBdUqPoUKAV4gX8ABeQxkgWcNrWCsYEDSHyyBFihhIocaxIoqiTIr33vcrFVfx58c/xxMXv37/KenbLVeHHz68LZL/t1QyBIfgEByCQ3AIDsEhOASH4JDgEByCQ3AIDsEhOASH4BAcEhyCQ3AIDsEhOASH4BAcgkOCQ3AIDsEhOASH4BAcgkNwCA4JDsEhOASH4BAcgkNwCA7BIcEhOASHxmiR/L2yt4/P3T/w5eUbHECcLhuURDgGm0irJD6OTzSRTUkl45J+3n03ObDIOEIqGUZIlslxLovXp/tSym65Ovynh7fFgN96pBESCkdPGXsQ7+vAMWA8hPERB0cfGYcszsLRn0gMH0FwnJRxjMUAHD2JBPARAUe3jG4Wg3H0IdK6j0rGeFewrV/CVDL4ONZNyPsc07D44CPerY4ab2xMLOPkCGkXTXUPtLh/muT2+bXGRsgVluqA4uASB8ecZQTz4QFjRccxn7ER6eSjukhx2RJ5csxtbIQZHs45VCKsyv73mPIpY2O3XH1d/Xj/yWa77rMqO+w40spQufH3cfv4XP6VUUrZW8m83S07jpOnt/u/+7REKhnJN6dEwDHeCcf01yytaKvGhuEBh+AY7TZrwuFhcggOwSE4BEeZ0SpuwvukJofguGx45FxeqU3/Ouf/YFjTS/Z5Dyv9h0faVdnUS/Z7Hx3jJ/nzHE5Iy+vT/Wa7/vDhZrtOLqM09+UtIy3cD/7ylsAnHCaHouOY5zVLgFXcaotKsZkl9mFlbsMjxsMfzjkUCMexI8t8hsexsdHctXGNdHNzDj7CyAh4WLmuj2DPmVY7612kBJwcczu4RDqglMALb3sfk02XqLsWauBl92lGSODvxq+xH8u47gsAW1/X9b6VUrxvxZuavKnJO9684w0Ob4eEo6H7pPEeK6y2pZCR7nXlk42QwM8hV5tTyEg6OUaaIkl2LSTCcbmSbDtZMuI4C0rmrU3ZcZQxNzU5IRUcgkOCQ3AIDsEhOASH4BAcgkNwSHAIDsEhOASH4BAcgkNwCA7BIcEhOASH4BAcgkNwCA7BITgkOASH4BAcgkNwCA7BITgEhwSH4BAcgkNwCA7BITgEh+BQ5v4CicBkUZU6lPsAAAAASUVORK5CYII=">
 </head>
 <body>
-<header class="top"><h1>Équipes de hockey</h1><span id="sub"></span></header>
+<header class="top"><h1>Équipes de hockey</h1><button id="hrbtn" class="hrbtn" type="button" aria-pressed="false">Cotes visibles</button><span id="sub"></span></header>
 <main id="main"></main>
 <nav aria-label="Sections">
   <button data-tab="joueurs">Joueurs</button>
@@ -308,7 +312,7 @@ const SHARE_LINK=true; /* vrai seulement dans la version hébergée à part */
 const API_URL='https://hockey-liste.gpt19ir.workers.dev'; /* adresse du service partagé (Cloudflare Worker); vide = désactivé */
 const CLOUD=!!API_URL;
 const LKEY='hockey-ligues-v1';
-const S={leagues:[{id:'l1',name:'Ma ligue',players:[],present:{}}],cur:'l1',lgName:'',confirmLg:false,tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,group:null,admin:false,role:'',own:[],pinsSet:[],pin:'',cloud:{v:0,sig:'',lsig:{},dirty:false,online:null,updated:''},draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
+const S={leagues:[{id:'l1',name:'Ma ligue',players:[],present:{}}],cur:'l1',lgName:'',confirmLg:false,tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,group:null,hideR:false,admin:false,role:'',own:[],pinsSet:[],pin:'',cloud:{v:0,sig:'',lsig:{},dirty:false,online:null,updated:''},draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
 
 const curL=()=>S.leagues.find(l=>l.id===S.cur)||S.leagues[0];
 Object.defineProperty(S,'players',{get(){return curL().players;},set(v){curL().players=v;}});
@@ -334,6 +338,7 @@ function load(){
     }}}catch(e){}
   return false;
 }
+function updHR(){try{document.body&&document.body.classList.toggle('hr',S.hideR);const b=$('#hrbtn');if(b){b.textContent=S.hideR?'Cotes masquées':'Cotes visibles';b.setAttribute('aria-pressed',S.hideR?'true':'false');}}catch(e){}}
 function save(){try{localStorage.setItem(LKEY,JSON.stringify({leagues:S.leagues,cur:S.cur}));}catch(e){}syncCheck();}
 if(!load()){S.players=samples();S.players.forEach(p=>{S.present[p.id]=true;});}
 try{const m=/^#d=([\w-]+)$/.exec(location.hash);if(m&&!CLOUD)S.incoming=decList(m[1]);}catch(e){S.incoming=null;}
@@ -494,7 +499,7 @@ function benchCard(){
 function teamText(){
   const sl=S.teams.slots,e=evalSlots(sl),nm=id=>id&&P(id)?P(id).n:'—';
   const f=(t,name)=>{
-    let x=`${name} (force ${e.tot[t]})\nGardien: ${nm(sl.G[t])}`;
+    let x=`${name}${S.hideR?'':` (force ${e.tot[t]})`}\nGardien: ${nm(sl.G[t])}`;
     for(let l=0;l<2;l++){const i=2*t+l;x+=`\nPaire ${l+1}: ${nm(sl.DG[i])} - ${nm(sl.DD[i])}`;}
     for(let l=0;l<2;l++){const j=2*t+l;x+=`\nTrio ${l+1}: ${nm(sl.A[2*j])} - ${nm(sl.C[j])} - ${nm(sl.A[2*j+1])}`;}
     return x;
@@ -513,7 +518,7 @@ function printHtml(){
   const d=new Date().toLocaleDateString('fr-CA',{dateStyle:'full'});
   return `<div class="ph"><h1>${esc(curL().name)}</h1><div><b>${esc(lab)} · ${e.tot[0]} vs ${e.tot[1]}</b><br>${esc(d)}</div></div><div class="tms">${cards}</div>`+
     (bn.length?`<div class="bench"><h3>Banc (${bn.length})</h3><div class="chips">${bn.map(p=>`<span class="chip${p.s==='S'?' sub':''}">${esc(p.n)}${p.s==='S'?' · Rempl.':''}</span>`).join('')}</div></div>`:'')+
-    `<div class="leg">Les chiffres sont les cotes de talent. Orange = remplaçant. A/C = ailier qui peut jouer centre.</div>`;
+    `<div class="leg">${S.hideR?'':'Les chiffres sont les cotes de talent. '}Orange = remplaçant. A/C = ailier qui peut jouer centre.</div>`;
 }
 
 /* ---------- PDF: dessiné directement (sans passer par l'impression du navigateur, peu fiable sur iPhone) ---------- */
@@ -531,7 +536,7 @@ function drawPage(){
   const e=evalSlots(S.teams.slots),sl=S.teams.slots,diff=Math.abs(e.tot[0]-e.tot[1]);
   const lab=diff<=1?'Très équilibré':diff<=3?'Équilibré':'Écart marqué';
   txt(curL().name.toUpperCase(),M,100,fit(curL().name.toUpperCase(),W-2*M-330,52,26,700,COND),INK);
-  txt(`${lab} · ${e.tot[0]} vs ${e.tot[1]}`,W-M,78,`700 24px ${BODY}`,INK,'right');
+  txt(S.hideR?lab:`${lab} · ${e.tot[0]} vs ${e.tot[1]}`,W-M,78,`700 24px ${BODY}`,INK,'right');
   txt(new Date().toLocaleDateString('fr-CA',{dateStyle:'full'}),W-M,106,`500 19px ${BODY}`,MUTED,'right');
   c.fillStyle=ACC;c.fillRect(M,120,W-2*M,6);
   const tagsFor=(p,cap)=>{
@@ -558,7 +563,7 @@ function drawPage(){
     c.font=`700 19px ${BODY}`;const cw=c.measureText(cap).width;
     const tg=tagsFor(p,cap).join(' · ');
     if(tg){const mw=w-(px-x)-cw-70;txt(tg,px+cw+8,y+27,fit(tg,Math.max(40,mw),14,10,600,BODY),sub?SUB:MUTED);}
-    txt(String(p.r),x+w-12,y+34,`700 34px ${COND}`,INK,'right');
+    if(!S.hideR)txt(String(p.r),x+w-12,y+34,`700 34px ${COND}`,INK,'right');
     txt(p.n,px,y+CH-16,fit(p.n,w-(px-x)-12,30,15,700,BODY),INK);
   };
   const cw=(W-2*M-30)/2,Y0=156;
@@ -571,13 +576,13 @@ function drawPage(){
     c.save();rr(x0,y,cw,HH+bodyH,14);c.clip();c.fillStyle=hc;c.fillRect(x0,y,cw,HH);c.restore();
     rr(x0,y,cw,HH+bodyH,14);c.strokeStyle=bd;c.lineWidth=4;c.stroke();
     txt(name,x0+24,y+64,`700 48px ${COND}`,hi);
-    txt(String(e.tot[t]),x0+cw-24,y+60,`700 60px ${COND}`,hi,'right');
-    txt(`${sk} joueurs + ${g} G · moy. ${avg}`,x0+cw-24,y+86,`500 17px ${BODY}`,t?'#b9c6d3':MUTED,'right');
+    if(!S.hideR)txt(String(e.tot[t]),x0+cw-24,y+60,`700 60px ${COND}`,hi,'right');
+    txt(S.hideR?`${sk} joueurs + ${g} G`:`${sk} joueurs + ${g} G · moy. ${avg}`,x0+cw-24,S.hideR?y+60:y+86,`500 ${S.hideR?20:17}px ${BODY}`,t?'#b9c6d3':MUTED,'right');
     y+=HH+12;
     const ix=x0+14,iw=cw-28;
-    const sec=(title,sum)=>{txt(title.toUpperCase(),ix,y+24,`700 21px ${COND}`,MUTED);txt(String(sum),ix+iw,y+24,`700 21px ${COND}`,INK,'right');c.fillStyle=LINE;c.fillRect(ix,y+30,iw,2);y+=36;};
+    const sec=(title,sum)=>{txt(title.toUpperCase(),ix,y+24,`700 21px ${COND}`,MUTED);if(!S.hideR)txt(String(sum),ix+iw,y+24,`700 21px ${COND}`,INK,'right');c.fillStyle=LINE;c.fillRect(ix,y+30,iw,2);y+=36;};
     const row=(label,sum,items)=>{
-      if(label){txt(label,ix,y+20,`600 17px ${BODY}`,MUTED);if(sum!==null)txt(String(sum),ix+iw,y+20,`700 19px ${BODY}`,INK,'right');y+=28;}
+      if(label){txt(label,ix,y+20,`600 17px ${BODY}`,MUTED);if(sum!==null&&!S.hideR)txt(String(sum),ix+iw,y+20,`700 19px ${BODY}`,INK,'right');y+=28;}
       const n=items.length,gap=8,w=(iw-gap*(n-1))/n;
       items.forEach((it,i)=>cell(ix+i*(w+gap),y,w,it.id,it.cap));
       y+=CH+10;
@@ -604,7 +609,7 @@ function drawPage(){
       x+=w+10;shown++;
     }
   }
-  txt('Les chiffres sont les cotes de talent. Orange = remplaçant. A/C = ailier qui peut jouer centre.',M,H-40,`500 17px ${BODY}`,MUTED);
+  txt((S.hideR?'':'Les chiffres sont les cotes de talent. ')+'Orange = remplaçant. A/C = ailier qui peut jouer centre.',M,H-40,`500 17px ${BODY}`,MUTED);
   return cv;
 }
 function jpegToPdf(jb,w,h){
@@ -653,7 +658,7 @@ function viewTeams(){
     if(q)h+=`<div class="warn">${esc(b.n)} (régulier) est au banc pendant que ${esc(q.n)} (remplaçant) joue.</div>`;
   });
   h+=`<section class="card"><div class="balance"><div><h2>${lab}</h2><small class="hint">Blanc ${e.tot[0]} · Noir ${e.tot[1]}</small></div><div class="big">${diff}<small>d'écart</small></div></div>
-    <p class="hint">Force des 4 paires: ${Math.min(...e.pair)} à ${Math.max(...e.pair)} · des 4 trios: ${Math.min(...e.trio)} à ${Math.max(...e.trio)}</p>
+    <p class="hint ratehint">Force des 4 paires: ${Math.min(...e.pair)} à ${Math.max(...e.pair)} · des 4 trios: ${Math.min(...e.trio)} à ${Math.max(...e.trio)}</p>
     <div class="row2"><button class="btn primary" data-a="form">Re-mélanger</button><button class="btn" data-a="copyTeams">Copier</button></div>
     <button class="btn" data-a="printTeams">Enregistrer en PDF</button>
     <p class="hint">Maximum 10 joueurs et 1 gardien par équipe. Touche un joueur pour voir les échanges possibles avec un joueur de même position.</p>
@@ -1041,6 +1046,9 @@ main.addEventListener('input',e=>{
 });
 main.addEventListener('focusin',e=>{if(e.target.matches('textarea[readonly]'))e.target.select();});
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)setTab(b.dataset.tab);});
+try{S.hideR=localStorage.getItem('hockey-hide-r')==='1';}catch(e){}
+updHR();
+{const hb=$('#hrbtn');if(hb)hb.addEventListener('click',()=>{S.hideR=!S.hideR;try{localStorage.setItem('hockey-hide-r',S.hideR?'1':'0');}catch(e){}updHR();});}
 render();
 checkGroup();
 initCloud();
