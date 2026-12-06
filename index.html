@@ -277,18 +277,20 @@ function pickPlayers(list){
     dT.forEach(p=>{if(!role[p.id]&&cnt('C','A')<12)role[p.id]='A';});
   });
   /* Jamais de trou à l'avant: s'il manque encore des attaquants, des défenseurs déjà placés jouent ailier
-     (remplaçants d'abord, puis réguliers du côté qui en a le plus), en gardant au moins 4 défenseurs (2 par équipe). */
+     (remplaçants d'abord pour que les réguliers gardent leur position, puis réguliers), en gardant au moins 4 défenseurs (2 par équipe). */
   let need=12-cnt('C','A');
   if(need>0){
     const nD=()=>cnt('DG','DD');
     const sub=shuffle(D.filter(p=>role[p.id]&&tier(p)===1));
     const reg=shuffle(D.filter(p=>role[p.id]&&tier(p)===0));
-    sub.forEach(p=>{if(need>0&&nD()>4){role[p.id]='A';need--;}});
-    while(need>0&&reg.length&&nD()>4){
-      const k=cnt('DG')>=cnt('DD')?'DG':'DD';
-      let i=reg.findIndex(p=>role[p.id]===k);if(i<0)i=0;
-      role[reg.splice(i,1)[0].id]='A';need--;
-    }
+    const grp=[sub,reg];
+    grp.forEach(g=>{
+      while(need>0&&g.length&&nD()>4){
+        const k=cnt('DG')>=cnt('DD')?'DG':'DD';
+        let i=g.findIndex(p=>role[p.id]===k);if(i<0)i=0;
+        role[g.splice(i,1)[0].id]='A';need--;
+      }
+    });
   }
   /* Avant complet mais pas assez de centres: les meilleurs ailiers jouent au centre plutôt que de laisser un trou */
   list.filter(p=>role[p.id]==='A').sort((x,y)=>y.r-x.r).forEach(p=>{if(cnt('C')<4&&(cnt('C','A')===12||cnt('A')>8))role[p.id]='C';});
@@ -656,7 +658,7 @@ function viewRules(){
     '<b>Centre:</b> peut aussi jouer ailier. <b>Ailier A/C:</b> peut aussi jouer centre.',
     '<b>Défenseur gauche ou droit:</b> joue d\'abord de son côté. Il passe de l\'autre côté seulement s\'il en manque.',
     '<b>Trous à la défense:</b> s\'il reste des attaquants disponibles, ils comblent la défense, même sans défenseur du bon côté (étiquette « Attaquant »).',
-    '<b>Jamais de trou à l\'avant:</b> s\'il manque d\'attaquants, des défenseurs jouent ailier (remplaçants d\'abord, puis réguliers). On garde toujours au moins 4 défenseurs, soit 2 par équipe.',
+    '<b>Jamais de trou à l\'avant:</b> s\'il manque d\'attaquants, des défenseurs jouent ailier (les remplaçants sont déplacés en premier pour que les réguliers gardent leur position, puis les réguliers). On garde toujours au moins 4 défenseurs, soit 2 par équipe.',
     'S\'il manque de centres, les meilleurs ailiers jouent au centre plutôt que de laisser une place vide.'])+
   card('Équilibre des équipes',[
     '<b>Force totale</b> la plus égale possible entre Blanc et Noir.',
