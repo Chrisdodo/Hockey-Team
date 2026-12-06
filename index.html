@@ -288,6 +288,11 @@ function pickPlayers(list){
       role[reg.splice(i,1)[0].id]='A';need--;
     }
   }
+  /* Trous à la défense: s'il reste des joueurs disponibles (attaquants en trop), ils comblent la défense,
+     même sans défenseur de ce côté. Les réguliers passent avant les remplaçants. */
+  {const nd=k=>Object.values(role).filter(v=>v===k).length;
+   const spare=shuffle([...by.C,...by.A].filter(p=>!role[p.id])).sort((x,y)=>tier(x)-tier(y));
+   spare.forEach(p=>{if(nd('DG')+nd('DD')<8){role[p.id]=nd('DG')<=nd('DD')?'DG':'DD';}});}
   /* Avant complet mais pas assez de centres: les meilleurs ailiers jouent au centre plutôt que de laisser un trou */
   const nC=()=>Object.values(role).filter(v=>v==='C').length;
   if(nC()<4){
@@ -473,7 +478,7 @@ function slot(id,cap){
   const p=id&&P(id);
   if(!p)return `<div class="slot empty"><span class="cap"><span class="cl"><b class="pos ${cap}">${cap}</b></span></span><span class="nm2">Libre</span></div>`;
   const sub=p.s==='S';
-  return `<button class="slot${sub?' sub':''}${S.sel===id?' sel':''}" data-a="sel" data-id="${id}"><span class="cap"><span class="cl"><b class="pos ${cap}">${cap}</b>${p.p==='C'&&cap==='A'?'<i class="tg">Centre</i>':''}${p.p==='A'&&p.x?'<i class="tg ac">A/C</i>':''}${(cap==='A'||cap==='C')&&(p.p==='DG'||p.p==='DD')?'<i class="tg">Défenseur</i>':''}${cap==='C'&&p.p==='A'&&!p.x?'<i class="tg">Ailier</i>':''}${(cap==='DG'||cap==='DD')&&p.p!==cap?`<i class="tg">Joue ${cap==='DG'?'gauche':'droite'}</i>`:''}${sub?'<i class="tg sub">Rempl.</i>':''}</span><span class="rt2">${p.r}</span></span><span class="nm2">${esc(p.n)}</span></button>`;
+  return `<button class="slot${sub?' sub':''}${S.sel===id?' sel':''}" data-a="sel" data-id="${id}"><span class="cap"><span class="cl"><b class="pos ${cap}">${cap}</b>${p.p==='C'&&cap==='A'?'<i class="tg">Centre</i>':''}${p.p==='A'&&p.x?'<i class="tg ac">A/C</i>':''}${(cap==='A'||cap==='C')&&(p.p==='DG'||p.p==='DD')?'<i class="tg">Défenseur</i>':''}${cap==='C'&&p.p==='A'&&!p.x?'<i class="tg">Ailier</i>':''}${(cap==='DG'||cap==='DD')&&p.p!==cap?`<i class="tg">${p.p==='DG'||p.p==='DD'?'Joue '+(cap==='DG'?'gauche':'droite'):'Attaquant'}</i>`:''}${sub?'<i class="tg sub">Rempl.</i>':''}</span><span class="rt2">${p.r}</span></span><span class="nm2">${esc(p.n)}</span></button>`;
 }
 function teamCard(t){
   const sl=S.teams.slots,e=evalSlots(sl),name=t?'Noir':'Blanc',cls=t?'b':'w';
@@ -545,7 +550,7 @@ function drawPage(){
     if(p.p==='A'&&p.x)t.push('A/C');
     if((cap==='A'||cap==='C')&&D)t.push('Défenseur');
     if(cap==='C'&&p.p==='A'&&!p.x)t.push('Ailier');
-    if((cap==='DG'||cap==='DD')&&p.p!==cap)t.push('Joue '+(cap==='DG'?'gauche':'droite'));
+    if((cap==='DG'||cap==='DD')&&p.p!==cap)t.push(D?'Joue '+(cap==='DG'?'gauche':'droite'):'Attaquant');
     if(p.s==='S')t.push('Rempl.');
     return t;
   };
