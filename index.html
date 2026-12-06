@@ -55,6 +55,8 @@ nav{display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);b
 nav button{background:none;border:0;padding:12px 4px 11px;min-height:54px;color:var(--muted);font-family:var(--f-display);font-weight:600;font-size:16px;letter-spacing:.02em;border-top:3px solid transparent;cursor:pointer}
 nav button[aria-current="page"]{color:var(--accent);border-top-color:var(--accent)}
 nav b{font-weight:700}
+.chkrow{display:flex;gap:10px;align-items:center;font-weight:600;margin:10px 0 4px}.chkrow input{width:22px;height:22px;flex:none}
+.hist{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
 .rules{margin:6px 0 0;padding-left:20px}.rules li{margin:0 0 7px;line-height:1.4}.rules li:last-child{margin-bottom:0}
 
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
@@ -204,19 +206,27 @@ div.row{cursor:default}
 <script>
 /*BAL*/
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
-function buildTeams(list){
+function buildTeams(list,hist){
   const ORD=['G','DG','DD','C','A'],CAP={G:2,DG:4,DD:4,C:4,A:8};
   const R={};list.forEach(p=>{R[p.id]=p.r;});
   const by={};ORD.forEach(k=>{by[k]=list.filter(p=>p.p===k).map(p=>p.id);});
   const v=id=>id?R[id]:0;
+  /* Historique: les paires de coéquipiers des dernières parties pèsent un peu dans le coût (plus c'est récent, plus ça pèse) */
+  const IX={};list.forEach((p,i)=>{IX[p.id]=i;});const NN=list.length,W=new Float32Array(NN*NN);let useH=false;
+  if(hist&&hist.length){const wts=[1,.8,.6,.45,.3,.2];
+    hist.slice(0,6).forEach((g,gi)=>g.forEach(team=>{const ix=team.filter(id=>IX[id]!==undefined).map(id=>IX[id]);
+      for(let i=0;i<ix.length;i++)for(let j=i+1;j<ix.length;j++){W[ix[i]*NN+ix[j]]+=wts[gi];W[ix[j]*NN+ix[i]]+=wts[gi];useH=true;}}));}
+  const LAMBDA=0.06;
   const tOf=(k,i)=>k==='G'?i:k==='A'?(i>>2):(i>>1);
   const vr=a=>{const m=(a[0]+a[1]+a[2]+a[3])/4;return a.reduce((x,y)=>x+(y-m)*(y-m),0);};
   const cost=S=>{
     const P=[0,1,2,3].map(i=>v(S.DG[i])+v(S.DD[i]));
     const T=[0,1,2,3].map(j=>v(S.C[j])+v(S.A[2*j])+v(S.A[2*j+1]));
-    const tot=[0,0],n=[0,0];
-    ORD.forEach(k=>S[k].forEach((id,i)=>{if(id){const t=tOf(k,i);tot[t]+=R[id];if(k!=='G')n[t]++;}}));
-    return vr(P)+vr(T)+2*Math.abs(v(S.G[0])-v(S.G[1]))+3*Math.abs(tot[0]-tot[1])+100*Math.max(0,Math.abs(n[0]-n[1])-1);
+    const tot=[0,0],n=[0,0],mem=useH?[[],[]]:null;
+    ORD.forEach(k=>S[k].forEach((id,i)=>{if(id){const t=tOf(k,i);tot[t]+=R[id];if(k!=='G')n[t]++;if(useH)mem[t].push(IX[id]);}}));
+    let rep=0;
+    if(useH)for(let t=0;t<2;t++){const m=mem[t];for(let i=0;i<m.length;i++)for(let j=i+1;j<m.length;j++)rep+=W[m[i]*NN+m[j]];}
+    return vr(P)+vr(T)+2*Math.abs(v(S.G[0])-v(S.G[1]))+3*Math.abs(tot[0]-tot[1])+100*Math.max(0,Math.abs(n[0]-n[1])-1)+LAMBDA*rep;
   };
   const init=()=>{const S={};ORD.forEach(k=>{const a=shuffle(by[k].slice());while(a.length<CAP[k])a.push(null);S[k]=shuffle(a);});return S;};
   const results=[];let min=Infinity;
@@ -312,7 +322,7 @@ const SHARE_LINK=true; /* vrai seulement dans la version hébergée à part */
 const API_URL='https://hockey-liste.gpt19ir.workers.dev'; /* adresse du service partagé (Cloudflare Worker); vide = désactivé */
 const CLOUD=!!API_URL;
 const LKEY='hockey-ligues-v1';
-const S={leagues:[{id:'l1',name:'Ma ligue',players:[],present:{}}],cur:'l1',lgName:'',confirmLg:false,tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,group:null,hideR:false,admin:false,role:'',own:[],pinsSet:[],pin:'',cloud:{v:0,sig:'',lsig:{},dirty:false,online:null,updated:''},draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
+const S={leagues:[{id:'l1',name:'Ma ligue',players:[],present:{}}],cur:'l1',lgName:'',confirmLg:false,tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,group:null,hideR:false,avoid:true,hist:{},confirmHist:false,pendingImport:null,admin:false,role:'',own:[],pinsSet:[],pin:'',cloud:{v:0,sig:'',lsig:{},dirty:false,online:null,updated:''},draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
 
 const curL=()=>S.leagues.find(l=>l.id===S.cur)||S.leagues[0];
 Object.defineProperty(S,'players',{get(){return curL().players;},set(v){curL().players=v;}});
@@ -337,6 +347,19 @@ function load(){
       if(mine.length){S.players=mine;mine.forEach(p=>{S.present[p.id]=!o.present||o.present[p.id]!==false;});save();return true;}
     }}}catch(e){}
   return false;
+}
+const HKEY='hockey-hist-v1';
+function loadHist(){try{S.hist=JSON.parse(localStorage.getItem(HKEY)||'{}')||{};S.avoid=localStorage.getItem('hockey-avoid')!=='0';}catch(e){S.hist={};}}
+function saveHist(){try{localStorage.setItem(HKEY,JSON.stringify(S.hist));}catch(e){}}
+const getHist=()=>S.hist[S.cur]||[];
+const tmOf=(k,i)=>k==='G'?i:k==='A'?(i>>2):(i>>1);
+function teamNames(t){const sl=S.teams.slots,out=[];['G','DG','DD','C','A'].forEach(k=>sl[k].forEach((id,i)=>{if(id&&tmOf(k,i)===t&&P(id))out.push(P(id).n.toLowerCase());}));return out;}
+function deliverFile(blob,fname,type){
+  let file=null;try{file=new File([blob],fname,{type});}catch(e){}
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:fname}).catch(()=>{});return;}
+  const u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=fname;a.rel='noopener';document.body.appendChild(a);a.click();
+  setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},8000);
 }
 function updHR(){try{document.body&&document.body.classList.toggle('hr',S.hideR);const b=$('#hrbtn');if(b){b.textContent=S.hideR?'Cotes masquées':'Cotes visibles';b.setAttribute('aria-pressed',S.hideR?'true':'false');}}catch(e){}}
 function save(){try{localStorage.setItem(LKEY,JSON.stringify({leagues:S.leagues,cur:S.cur}));}catch(e){}syncCheck();}
@@ -365,6 +388,7 @@ function viewPlayers(){
   if(!ro&&S.players.some(p=>p.ex))h+=`<div class="note"><span><strong>Joueurs d'exemple.</strong> Remplace-les par ta liste.</span><button class="link" data-a="clearEx">Retirer les exemples</button></div>`;
   if(isMaster()&&!(CLOUD&&!S.admin))h+=lgCard();
   if(CLOUD&&S.role==='master')h+=pinCard();
+  if(isMaster()&&!(CLOUD&&!S.admin))h+=bkCard();
   if(!ro)h+=`<section class="card"><h2>Ajouter un joueur</h2>
   <label class="fld"><span>Nom</span><input id="dn" type="text" maxlength="40" autocomplete="off" placeholder="Ex.: Marc" value="${esc(S.draft.n)}"></label>
   <div class="fld"><span>Poste</span>${seg('draftPos',S.draft.p)}</div>
@@ -632,15 +656,7 @@ function exportPdf(){
   for(let i=0;i<bin.length;i++)jb[i]=bin.charCodeAt(i);
   const pdf=jpegToPdf(jb,cv.width,cv.height);
   const fname=('Equipes '+curL().name+' '+new Date().toISOString().slice(0,10)).replace(/[^\p{L}\p{N} ._-]/gu,'').trim()+'.pdf';
-  const blob=new Blob([pdf],{type:'application/pdf'});
-  let file=null;try{file=new File([blob],fname,{type:'application/pdf'});}catch(e){}
-  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
-    navigator.share({files:[file],title:fname}).catch(()=>{});
-    return;
-  }
-  const u=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=u;a.download=fname;a.rel='noopener';document.body.appendChild(a);a.click();
-  setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},8000);
+  deliverFile(new Blob([pdf],{type:'application/pdf'}),fname,'application/pdf');
 }
 function viewRules(){
   const card=(t,items)=>`<section class="card"><h2>${t}</h2><ul class="rules">${items.map(i=>`<li>${i}</li>`).join('')}</ul></section>`;
@@ -664,12 +680,14 @@ function viewRules(){
     '<b>Force totale</b> la plus égale possible entre Blanc et Noir.',
     '<b>Lignes de force semblable:</b> les 2 paires et les 2 trios d\'une même équipe sont équilibrés entre eux, pour que la ligne 1 Blanc affronte une ligne 2 Noir égale.',
     'Les gardiens sont aussi de force semblable.',
+    '<b>Éviter les mêmes équipes:</b> quand tu enregistres une partie, l\'app retient qui jouait avec qui. Les prochaines équipes évitent de remettre les mêmes joueurs ensemble (les 6 dernières parties comptent, les plus récentes davantage). L\'équilibre reste prioritaire.',
     'Le bouton « Re-mélanger » donne une autre répartition aussi équilibrée.'])+
   card('Modifier à la main',[
     'Touche un joueur dans une équipe: l\'application propose un échange avec un joueur de même position, de l\'autre équipe, d\'une autre ligne ou du banc.',
     'Un avertissement s\'affiche si une composition n\'est pas idéale, ou si un régulier est au banc pendant qu\'un remplaçant joue.'])+
   card('Ligues, cotes et PDF',[
     'Chaque ligue a sa propre liste et ses présences. Choisis la ligue avant de former les équipes.',
+    '<b>Sauvegarde:</b> l\'onglet Joueurs permet d\'enregistrer toutes les ligues dans un fichier et de les restaurer.',
     'Le bouton « Cotes visibles / masquées » cache les cotes à l\'écran, dans le PDF et dans le texte copié.',
     '« Enregistrer en PDF » produit une feuille avec les deux équipes et le banc.'])+
   card('Codes de modification',[
@@ -694,6 +712,9 @@ function viewTeams(){
     <p class="hint ratehint">Force des 4 paires: ${Math.min(...e.pair)} à ${Math.max(...e.pair)} · des 4 trios: ${Math.min(...e.trio)} à ${Math.max(...e.trio)}</p>
     <div class="row2"><button class="btn primary" data-a="form">Re-mélanger</button><button class="btn" data-a="copyTeams">Copier</button></div>
     <button class="btn" data-a="printTeams">Enregistrer en PDF</button>
+    <div class="hist"><label class="chkrow"><input type="checkbox" id="avoid" ${S.avoid?'checked':''}> Éviter les mêmes équipes que les dernières parties</label>
+    <p class="hint">${getHist().length?getHist().length+' partie(s) enregistrée(s) pour cette ligue. Les 6 dernières comptent.'+(CLOUD?' Partagé entre tous les appareils.':''):'Aucune partie enregistrée pour cette ligue. Enregistre la partie une fois les équipes arrêtées.'}</p>
+    ${(!CLOUD||canEdit())?`<div class="row2">${S.teams.saved?'<button class="btn" disabled>Partie enregistrée ✓</button>':'<button class="btn" data-a="saveGame">Enregistrer cette partie</button>'}${getHist().length?`<button class="btn" data-a="clearHist">${S.confirmHist?'Confirmer l\'effacement':'Effacer l\'historique'}</button>`:''}</div>`:'<p class="hint">Un administrateur de la ligue enregistre les parties. L\'historique est partagé avec tous les appareils.</p>'}</div>
     <p class="hint">Maximum 10 joueurs et 1 gardien par équipe. Touche un joueur pour voir les échanges possibles avec un joueur de même position.</p>
     <p class="msg" role="status">${esc(S.msg)}</p>${S.fallback?`<textarea readonly rows="8" aria-label="Texte à copier">${esc(S.fallback)}</textarea>`:''}</section>`;
   h+=teamCard(0)+teamCard(1)+benchCard();
@@ -727,7 +748,7 @@ function render(){
   });
   setSub();
 }
-function setTab(t){S.tab=t;S.confirmLg=false;S.sel=null;S.msg='';S.fallback=null;S.editing=null;S.confirmDel=null;render();$('#main').scrollTop=0;}
+function setTab(t){S.confirmHist=false;S.tab=t;S.confirmLg=false;S.sel=null;S.msg='';S.fallback=null;S.editing=null;S.confirmDel=null;render();$('#main').scrollTop=0;}
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>{t.style.display='none';},3500);}
 async function copy(text,ok){
   try{await navigator.clipboard.writeText(text);S.msg=ok;S.fallback=null;}
@@ -760,6 +781,22 @@ function mergeList(data){
 }
 const GSIG='hockey-groupe-sig';
 const hashStr=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return String(h);};
+const backupData=()=>({app:'hockey-equipes',v:2,exported:new Date().toISOString(),leagues:S.leagues.map(l=>({id:l.id,name:l.name,players:l.players.filter(p=>!p.ex).map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:p.p==='A'&&!!p.x}))}))});
+function parseBackup(text){
+  let o;try{o=JSON.parse(text);}catch(e){toast('Fichier non reconnu.');return;}
+  const arr=o&&Array.isArray(o.leagues)?o.leagues:null;
+  if(!arr||!arr.length||arr.length>12){toast('Fichier non reconnu.');return;}
+  const leagues=arr.map(L=>({id:typeof L.id==='string'?L.id.slice(0,40):'l'+uid(),name:(typeof L.name==='string'&&L.name.trim()?L.name.trim():'Ligue').slice(0,40),players:normList(Array.isArray(L.players)?L.players:[]).slice(0,200)}));
+  S.pendingImport={leagues,exported:o.exported||''};S.msg='';render();
+}
+function bkCard(){
+  const imp=S.pendingImport;
+  if(imp){
+    const st=imp.leagues.map(L=>{const ex=S.leagues.some(l=>l.id===L.id||l.name.toLowerCase()===L.name.toLowerCase());return `<li><b>${esc(L.name)}</b>: ${L.players.length} joueurs, ${ex?'remplace la liste actuelle':'nouvelle ligue'}</li>`;}).join('');
+    return `<section class="card"><h2>Importer la sauvegarde</h2><p class="hint">${imp.exported?'Sauvegarde du '+esc(new Date(imp.exported).toLocaleDateString('fr-CA',{dateStyle:'long'}))+'. ':''}Les ligues ci-dessous seront mises à jour. Les autres ligues ne changent pas.</p><ul class="rules">${st}</ul><div class="row2"><button class="btn primary" data-a="applyImport">Appliquer</button><button class="btn" data-a="cancelImport">Annuler</button></div></section>`;
+  }
+  return `<section class="card"><h2>Sauvegarde de toutes les ligues</h2><p class="hint">Garde une copie de toutes tes listes (${S.leagues.length} ligue${S.leagues.length>1?'s':''}). Elle te permet de tout restaurer si les données sont perdues.</p><button class="btn" data-a="exportAll">Enregistrer la sauvegarde (fichier)</button><button class="btn" data-a="copyBackup">Copier la sauvegarde (texte)</button><label class="fld"><span>Importer un fichier de sauvegarde</span><input id="bkfile" type="file" accept=".json,application/json,text/plain"></label><label class="fld"><span>Ou colle le texte de la sauvegarde</span><textarea id="bkpaste" rows="3" placeholder="{...}"></textarea></label><button class="btn" data-a="importPaste">Importer le texte collé</button><p class="msg" role="status">${esc(S.msg)}</p>${S.fallback?`<textarea readonly rows="5" aria-label="Texte à copier">${esc(S.fallback)}</textarea>`:''}</section>`;
+}
 function normList(a){
   return a.filter(o=>o&&typeof o.n==='string'&&ORDER.includes(o.p)).map(o=>({n:o.n.trim().slice(0,40),p:o.p,r:Math.min(10,Math.max(1,Math.round(Number(o.r))||5)),s:o.s==='S'?'S':'R',x:o.p==='A'&&!!o.x})).filter(o=>o.n);
 }
@@ -869,6 +906,17 @@ async function pull(){
     }else if(d.v===0&&S.admin&&hasReal()){S.cloud.sig='';syncCheck();setSub();}
     else{setSub();}
   }catch(e){S.cloud.online=false;setSub();}
+  pullHist();
+}
+async function pullHist(){
+  if(!CLOUD)return;
+  try{
+    const r=await fetch(API_URL.replace(/\/$/,'')+'/hist',{cache:'no-store'});
+    if(!r.ok)return;
+    const h=await r.json();
+    if(!h||typeof h!=='object'||Array.isArray(h))return;
+    if(JSON.stringify(h)!==JSON.stringify(S.hist)){S.hist=h;saveHist();if(S.tab==='equipes'&&S.teams)render();}
+  }catch(e){}
 }
 function initCloud(){
   if(!CLOUD)return;
@@ -919,9 +967,65 @@ const A={
     const L=presentList().map(p=>({id:p.id,p:p.p,s:p.s,r:p.r,x:!!p.x}));if(L.length<2)return;
     const role=pickPlayers(L);
     const sel=L.filter(p=>role[p.id]).map(p=>({id:p.id,p:role[p.id],r:p.r}));
-    const t=buildTeams(sel);t.bench=L.filter(p=>!role[p.id]).map(p=>p.id);
+    const byName={};curL().players.forEach(p=>{byName[p.n.toLowerCase()]=p.id;});
+    const games=S.avoid?getHist().map(g=>g.t.map(tm=>tm.map(n=>byName[n]).filter(Boolean))):null;
+    const t=buildTeams(sel,games);t.bench=L.filter(p=>!role[p.id]).map(p=>p.id);
     S.teams=t;S.sel=null;S.msg='';S.fallback=null;S.tab='equipes';render();$('#main').scrollTop=0;
   },
+  async saveGame(){
+    if(!S.teams||S.teams.saved)return;
+    const g={d:new Date().toISOString(),t:[teamNames(0),teamNames(1)]};
+    if(CLOUD){
+      if(!canEdit())return;
+      try{
+        const r=await api('PUT','/hist',{id:S.cur,add:g},S.pin);
+        if(!r.ok)throw 0;
+        S.hist=await r.json();saveHist();S.teams.saved=true;toast('Partie enregistrée pour tous.');render();
+      }catch(e){toast('Pas de connexion. La partie n\'a pas été enregistrée.');}
+      return;
+    }
+    const h=S.hist[S.cur]||(S.hist[S.cur]=[]);
+    h.unshift(g);
+    S.hist[S.cur]=h.slice(0,12);saveHist();S.teams.saved=true;toast('Partie enregistrée.');render();
+  },
+  async clearHist(){
+    if(!S.confirmHist){S.confirmHist=true;render();return;}
+    S.confirmHist=false;
+    if(CLOUD){
+      if(!canEdit())return;
+      try{
+        const r=await api('PUT','/hist',{id:S.cur,clear:true},S.pin);
+        if(!r.ok)throw 0;
+        S.hist=await r.json();saveHist();toast('Historique effacé.');render();
+      }catch(e){toast('Pas de connexion. Historique non effacé.');render();}
+      return;
+    }
+    delete S.hist[S.cur];saveHist();toast('Historique effacé.');render();
+  },
+  exportAll(){
+    const data=backupData();
+    const fname='Sauvegarde hockey '+new Date().toISOString().slice(0,10)+'.json';
+    try{deliverFile(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}),fname,'application/json');}
+    catch(e){copy(JSON.stringify(data),'Sauvegarde copiée. Colle-la dans une note ou un courriel.');}
+  },
+  copyBackup(){copy(JSON.stringify(backupData()),'Sauvegarde copiée. Colle-la dans une note ou un courriel.');},
+  importPaste(){const el=$('#bkpaste');parseBackup((el&&el.value)||'');},
+  applyImport(){
+    const imp=S.pendingImport;if(!imp)return;
+    let added=0,repl=0,skipped=0;
+    imp.leagues.forEach(L=>{
+      let tgt=S.leagues.find(l=>l.id===L.id)||S.leagues.find(l=>l.name.toLowerCase()===L.name.toLowerCase());
+      const old={};if(tgt)tgt.players.forEach(p=>{old[p.n.toLowerCase()]=p;});
+      const np=L.players.map(o=>{const e=old[o.n.toLowerCase()];return {id:e?e.id:uid(),n:o.n,p:o.p,r:o.r,s:o.s,x:o.x};});
+      const present={};np.forEach(p=>{const e=old[p.n.toLowerCase()];present[p.id]=e?tgt.present[e.id]!==false:true;});
+      if(tgt){tgt.players=np;tgt.present=present;repl++;}
+      else if(S.leagues.length<12){S.leagues.push({id:S.leagues.some(l=>l.id===L.id)?'l'+uid():L.id,name:L.name,players:np,present});added++;}
+      else skipped++;
+    });
+    S.pendingImport=null;S.teams=null;S.sel=null;S.editing=null;save();render();
+    toast(`Importé: ${repl} ligue(s) remplacée(s), ${added} ajoutée(s)${skipped?', '+skipped+' ignorée(s) (maximum 12)':''}.`);
+  },
+  cancelImport(){S.pendingImport=null;render();},
   goPres(){setTab('presences');},
   sel(el){S.sel=S.sel===el.dataset.id?null:el.dataset.id;render();},
   unsel(){S.sel=null;render();},
@@ -1064,6 +1168,8 @@ main.addEventListener('change',e=>{
   const el=e.target;
   if(el.dataset.a==='tog'){S.present[el.dataset.id]=el.checked;S.teams=null;save();render();}
   else if(el.id==='lgsel'){S.cur=el.value;S.teams=null;S.sel=null;S.editing=null;S.confirmLg=false;S.msg='';try{localStorage.setItem(LKEY,JSON.stringify({leagues:S.leagues,cur:S.cur}));}catch(x){}render();}
+  else if(el.id==='avoid'){S.avoid=el.checked;try{localStorage.setItem('hockey-avoid',S.avoid?'1':'0');}catch(x){}}
+  else if(el.id==='bkfile'){const fl=el.files&&el.files[0];if(fl){const rd=new FileReader();rd.onload=()=>parseBackup(String(rd.result));rd.readAsText(fl);}}
   else if(el.id==='dx'){S.draft.x=el.checked;}
   else if(el.dataset.f==='x'){const p=P(el.dataset.id);if(p){p.x=el.checked;p.ex=false;S.teams=null;save();}}
   else if(el.dataset.f==='name'){
@@ -1081,6 +1187,7 @@ main.addEventListener('input',e=>{
 main.addEventListener('focusin',e=>{if(e.target.matches('textarea[readonly]'))e.target.select();});
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)setTab(b.dataset.tab);});
 try{S.hideR=localStorage.getItem('hockey-hide-r')==='1';}catch(e){}
+loadHist();
 updHR();
 {const hb=$('#hrbtn');if(hb)hb.addEventListener('click',()=>{S.hideR=!S.hideR;try{localStorage.setItem('hockey-hide-r',S.hideR?'1':'0');}catch(e){}updHR();});}
 render();
