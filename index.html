@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Équipes de hockey</title>
+<meta name="author" content="ChrisD">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
@@ -62,6 +63,7 @@ nav b{font-weight:700}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .card h2{font-size:22px}
 .hint{margin:0;color:var(--muted);font-size:14px}
+.copy{margin:18px 0 6px;text-align:center;color:var(--muted);font-size:13px}
 .msg{margin:0;font-size:14px;color:var(--accent);min-height:0}
 .msg:empty{display:none}
 .note{background:var(--note);color:var(--noteink);border-radius:10px;padding:10px 12px;font-size:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
@@ -634,6 +636,7 @@ function drawPage(){
     }
   }
   txt((S.hideR?'':'Les chiffres sont les cotes de talent. ')+'Orange = remplaçant. A/C = ailier qui peut jouer centre.',M,H-40,`500 17px ${BODY}`,MUTED);
+  txt('© ChrisD',W-M,H-40,`500 17px ${BODY}`,MUTED,'right');
   return cv;
 }
 function jpegToPdf(jb,w,h){
@@ -736,7 +739,7 @@ function lgCard(){
 }
 function render(){
   const main=$('#main'),top=main.scrollTop;
-  main.innerHTML=S.tab==='regles'?viewRules():lgBar()+(S.tab==='joueurs'?viewPlayers():S.tab==='presences'?viewPresence():viewTeams());
+  main.innerHTML=(S.tab==='regles'?viewRules():lgBar()+(S.tab==='joueurs'?viewPlayers():S.tab==='presences'?viewPresence():viewTeams()))+'<p class="copy">© ChrisD · Application créée par Christian</p>';
   main.scrollTop=top;
   document.querySelectorAll('nav button').forEach(b=>{
     const t=b.dataset.tab;
