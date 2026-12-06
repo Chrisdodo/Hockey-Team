@@ -1,0 +1,27 @@
+Copyright (c) 2026 ChrisD (Christian). Tous droits réservés.
+
+Application « Équipes de hockey » (index.html, worker.js et fichiers associés),
+créée par Christian (ChrisD).
+
+Ce logiciel et son code source sont protégés par le droit d'auteur. Aucune
+licence, expresse ou implicite, n'est accordée, sauf ce qui suit.
+
+PERMIS
+Tu peux utiliser l'application telle qu'elle est publiée, dans un navigateur,
+pour organiser tes propres parties de hockey.
+
+INTERDIT, sans autorisation écrite préalable de l'auteur
+- copier, reproduire ou redistribuer le code, en tout ou en partie;
+- modifier, adapter ou créer une œuvre dérivée à partir du code;
+- publier ou héberger une copie de l'application sur un autre site;
+- vendre, louer, sous-licencier ou utiliser l'application ou son code à des
+  fins commerciales;
+- retirer ou modifier la mention de droit d'auteur « © ChrisD ».
+
+AUCUNE GARANTIE
+L'application est fournie « telle quelle », sans garantie d'aucune sorte,
+expresse ou implicite, notamment de qualité marchande, d'adaptation à un usage
+particulier ou d'absence d'erreur. L'auteur n'est responsable d'aucun dommage
+découlant de son utilisation.
+
+Pour toute demande d'autorisation, communique avec l'auteur (ChrisD).
