@@ -51,10 +51,11 @@ body.hr .rt,body.hr .rt2,body.hr .lbl b,body.hr .sec>span:last-child,body.hr .te
 .top span{color:var(--muted);font-size:14px}
 main>*{flex:none}
 main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch}
-nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{background:none;border:0;padding:12px 4px 11px;min-height:54px;color:var(--muted);font-family:var(--f-display);font-weight:600;font-size:18px;letter-spacing:.03em;border-top:3px solid transparent;cursor:pointer}
+nav{display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border:0;padding:12px 4px 11px;min-height:54px;color:var(--muted);font-family:var(--f-display);font-weight:600;font-size:16px;letter-spacing:.02em;border-top:3px solid transparent;cursor:pointer}
 nav button[aria-current="page"]{color:var(--accent);border-top-color:var(--accent)}
 nav b{font-weight:700}
+.rules{margin:6px 0 0;padding-left:20px}.rules li{margin:0 0 7px;line-height:1.4}.rules li:last-child{margin-bottom:0}
 
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .card h2{font-size:22px}
@@ -195,6 +196,7 @@ div.row{cursor:default}
   <button data-tab="joueurs">Joueurs</button>
   <button data-tab="presences">Présences</button>
   <button data-tab="equipes">Équipes</button>
+  <button data-tab="regles">Règles</button>
 </nav>
 <div id="printarea" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -248,57 +250,48 @@ function buildTeams(list){
   return {slots:S,bench:[]};
 }
 function pickPlayers(list){
+  /* Principe: tous les réguliers sont placés avant le moindre remplaçant, peu importe la position à combler.
+     Chacun joue d'abord à sa position; un joueur en trop comble ensuite un trou ailleurs.
+     Seule exception demandée: un vrai centre (même remplaçant) passe avant un ailier qui peut jouer centre. */
   const tier=p=>p.s==='S'?1:0;
-  const sh=a=>shuffle(a.slice()).sort((x,y)=>tier(x)-tier(y));
   const by={G:[],DG:[],DD:[],C:[],A:[]};
   list.forEach(p=>by[p.p].push(p));
   const role={};
-  sh(by.G).slice(0,2).forEach(p=>{role[p.id]='G';});
-  /* Défenseurs: chacun joue d'abord de son côté. Un côté peut emprunter un défenseur de l'autre côté
-     seulement s'il manque de monde. Les réguliers passent avant les remplaçants. */
-  const dc={DG:0,DD:0};
+  const cnt=(...ks)=>Object.values(role).filter(v=>ks.includes(v)).length;
+  shuffle(by.G).sort((x,y)=>tier(x)-tier(y)).slice(0,2).forEach(p=>{role[p.id]='G';});
+  /* Centres: les vrais centres d'abord, puis les ailiers qui jouent centre */
+  shuffle(by.C.concat(by.A.filter(p=>p.x))).sort((x,y)=>(x.p==='C'?0:1)-(y.p==='C'?0:1)||tier(x)-tier(y)).slice(0,4).forEach(p=>{role[p.id]='C';});
+  const D=by.DG.concat(by.DD),F=[...by.C,...by.A];
   [0,1].forEach(tr=>{
-    const cand=shuffle(by.DG.concat(by.DD).filter(p=>tier(p)===tr));
-    cand.forEach(p=>{if(dc[p.p]<4){role[p.id]=p.p;dc[p.p]++;}});
-    cand.forEach(p=>{if(role[p.id])return;const o=p.p==='DG'?'DD':'DG';if(dc[o]<4){role[p.id]=o;dc[o]++;}});
+    const dT=shuffle(D.filter(p=>tier(p)===tr));
+    const fT=()=>shuffle(F.filter(p=>tier(p)===tr&&!role[p.id]));
+    /* Défenseurs: de leur côté d'abord, puis du côté opposé s'il manque de monde */
+    dT.forEach(p=>{if(cnt(p.p)<4)role[p.id]=p.p;});
+    dT.forEach(p=>{if(role[p.id])return;const o=p.p==='DG'?'DD':'DG';if(cnt(o)<4)role[p.id]=o;});
+    /* Ailiers */
+    fT().forEach(p=>{if(cnt('A')<8)role[p.id]='A';});
+    /* Attaquants en trop: centre vide d'abord, puis trous à la défense (même sans défenseur de ce côté) */
+    fT().forEach(p=>{if(cnt('C')<4)role[p.id]='C';});
+    fT().forEach(p=>{if(cnt('DG','DD')<8)role[p.id]=cnt('DG')<=cnt('DD')?'DG':'DD';});
+    /* Défenseurs en trop: trous à l'avant */
+    dT.forEach(p=>{if(!role[p.id]&&cnt('C','A')<12)role[p.id]='A';});
   });
-  const cc=shuffle(by.C.concat(by.A.filter(p=>p.x))).sort((x,y)=>(x.p==='C'?0:1)-(y.p==='C'?0:1)||tier(x)-tier(y));
-  cc.slice(0,4).forEach(p=>{role[p.id]='C';});
-  sh([...by.C,...by.A].filter(p=>!role[p.id])).slice(0,8).forEach(p=>{role[p.id]='A';});
-  /* Jamais de trou à l'avant: s'il manque des attaquants, des défenseurs jouent ailier.
-     On prend d'abord ceux qui seraient au banc, puis (en jouant avec moins de défenseurs)
-     les remplaçants, puis les réguliers du côté qui en a le plus. */
-  /* Des ailiers au banc passent au centre s'il manque des centres, avant de toucher aux défenseurs */
-  {let nc=Object.values(role).filter(v=>v==='C').length;
-   sh([...by.C,...by.A].filter(p=>!role[p.id])).forEach(p=>{if(nc<4){role[p.id]='C';nc++;}});}
-  let need=12-Object.values(role).filter(v=>v==='C'||v==='A').length;
+  /* Jamais de trou à l'avant: s'il manque encore des attaquants, des défenseurs déjà placés jouent ailier
+     (remplaçants d'abord, puis réguliers du côté qui en a le plus), en gardant au moins 4 défenseurs (2 par équipe). */
+  let need=12-cnt('C','A');
   if(need>0){
-    const D=by.DG.concat(by.DD);
-    const side=k=>Object.keys(role).filter(i=>role[i]===k).length;
-    const bench=shuffle(D.filter(p=>!role[p.id])).sort((x,y)=>tier(x)-tier(y));
+    const nD=()=>cnt('DG','DD');
     const sub=shuffle(D.filter(p=>role[p.id]&&tier(p)===1));
     const reg=shuffle(D.filter(p=>role[p.id]&&tier(p)===0));
-    bench.forEach(p=>{if(need>0){role[p.id]='A';need--;}});
-    /* On garde au moins 4 défenseurs (2 par équipe): au-delà, un trou à l'avant est préférable à zéro défense */
-    const nD=()=>Object.values(role).filter(v=>v==='DG'||v==='DD').length;
     sub.forEach(p=>{if(need>0&&nD()>4){role[p.id]='A';need--;}});
     while(need>0&&reg.length&&nD()>4){
-      const g=side('DG'),d=side('DD'),k=g>=d?'DG':'DD';
+      const k=cnt('DG')>=cnt('DD')?'DG':'DD';
       let i=reg.findIndex(p=>role[p.id]===k);if(i<0)i=0;
       role[reg.splice(i,1)[0].id]='A';need--;
     }
   }
-  /* Trous à la défense: s'il reste des joueurs disponibles (attaquants en trop), ils comblent la défense,
-     même sans défenseur de ce côté. Les réguliers passent avant les remplaçants. */
-  {const nd=k=>Object.values(role).filter(v=>v===k).length;
-   const spare=shuffle([...by.C,...by.A].filter(p=>!role[p.id])).sort((x,y)=>tier(x)-tier(y));
-   spare.forEach(p=>{if(nd('DG')+nd('DD')<8){role[p.id]=nd('DG')<=nd('DD')?'DG':'DD';}});}
   /* Avant complet mais pas assez de centres: les meilleurs ailiers jouent au centre plutôt que de laisser un trou */
-  const nC=()=>Object.values(role).filter(v=>v==='C').length;
-  if(nC()<4){
-    const w=list.filter(p=>role[p.id]==='A').sort((x,y)=>y.r-x.r);
-    w.forEach(p=>{if(nC()<4&&Object.values(role).filter(v=>v==='C'||v==='A').length===12){role[p.id]='C';}});
-  }
+  list.filter(p=>role[p.id]==='A').sort((x,y)=>y.r-x.r).forEach(p=>{if(cnt('C')<4&&(cnt('C','A')===12||cnt('A')>8))role[p.id]='C';});
   return role;
 }
 /*END*/
@@ -647,6 +640,39 @@ function exportPdf(){
   a.href=u;a.download=fname;a.rel='noopener';document.body.appendChild(a);a.click();
   setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},8000);
 }
+function viewRules(){
+  const card=(t,items)=>`<section class="card"><h2>${t}</h2><ul class="rules">${items.map(i=>`<li>${i}</li>`).join('')}</ul></section>`;
+  return `<p class="hint" style="margin:0 2px">Voici comment l'application choisit les joueurs et forme les équipes.</p>`+
+  card('Composition idéale',[
+    '<b>Chaque équipe:</b> 1 gardien, 2 paires de défense (1 gauche + 1 droit) et 2 trios d\'attaque (2 ailiers + 1 centre).',
+    '<b>Maximum 10 joueurs de champ + 1 gardien</b> par équipe. Une équipe peut en avoir moins, jamais plus.',
+    'Si les nombres sont inégaux (9 contre 10), la force totale reste équilibrée.'])+
+  card('Qui joue en premier',[
+    '<b>Les réguliers passent toujours avant les remplaçants</b>, peu importe la position à combler.',
+    'Un remplaçant sert seulement à boucher un trou qui reste après avoir placé tous les réguliers présents.',
+    '<b>Exception:</b> un vrai centre, même remplaçant, passe avant un ailier qui peut jouer centre.',
+    'Gardien: un seul par équipe, un régulier avant un remplaçant. Impossible d\'avoir 2 gardiens d\'un côté et aucun de l\'autre.'])+
+  card('Positions flexibles',[
+    '<b>Centre:</b> peut aussi jouer ailier. <b>Ailier A/C:</b> peut aussi jouer centre.',
+    '<b>Défenseur gauche ou droit:</b> joue d\'abord de son côté. Il passe de l\'autre côté seulement s\'il en manque.',
+    '<b>Trous à la défense:</b> s\'il reste des attaquants disponibles, ils comblent la défense, même sans défenseur du bon côté (étiquette « Attaquant »).',
+    '<b>Jamais de trou à l\'avant:</b> s\'il manque d\'attaquants, des défenseurs jouent ailier (remplaçants d\'abord, puis réguliers). On garde toujours au moins 4 défenseurs, soit 2 par équipe.',
+    'S\'il manque de centres, les meilleurs ailiers jouent au centre plutôt que de laisser une place vide.'])+
+  card('Équilibre des équipes',[
+    '<b>Force totale</b> la plus égale possible entre Blanc et Noir.',
+    '<b>Lignes de force semblable:</b> les 2 paires et les 2 trios d\'une même équipe sont équilibrés entre eux, pour que la ligne 1 Blanc affronte une ligne 2 Noir égale.',
+    'Les gardiens sont aussi de force semblable.',
+    'Le bouton « Re-mélanger » donne une autre répartition aussi équilibrée.'])+
+  card('Modifier à la main',[
+    'Touche un joueur dans une équipe: l\'application propose un échange avec un joueur de même position, de l\'autre équipe, d\'une autre ligne ou du banc.',
+    'Un avertissement s\'affiche si une composition n\'est pas idéale, ou si un régulier est au banc pendant qu\'un remplaçant joue.'])+
+  card('Ligues, cotes et PDF',[
+    'Chaque ligue a sa propre liste et ses présences. Choisis la ligue avant de former les équipes.',
+    'Le bouton « Cotes visibles / masquées » cache les cotes à l\'écran, dans le PDF et dans le texte copié.',
+    '« Enregistrer en PDF » produit une feuille avec les deux équipes et le banc.'])+
+  card('Codes de modification',[
+    'Tout le monde voit les listes. Le <b>code principal</b> modifie tout. Le <b>code d\'une ligue</b> permet de modifier seulement les joueurs de cette ligue.']);
+}
 function viewTeams(){
   if(!S.teams)return `<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button></section>`;
   const e=evalSlots(S.teams.slots),diff=Math.abs(e.tot[0]-e.tot[1]);
@@ -687,7 +713,7 @@ function lgCard(){
 }
 function render(){
   const main=$('#main'),top=main.scrollTop;
-  main.innerHTML=lgBar()+(S.tab==='joueurs'?viewPlayers():S.tab==='presences'?viewPresence():viewTeams());
+  main.innerHTML=S.tab==='regles'?viewRules():lgBar()+(S.tab==='joueurs'?viewPlayers():S.tab==='presences'?viewPresence():viewTeams());
   main.scrollTop=top;
   document.querySelectorAll('nav button').forEach(b=>{
     const t=b.dataset.tab;
@@ -695,6 +721,7 @@ function render(){
     if(t==='presences')b.innerHTML=`Présences <b>${presentList().length}</b>`;
     if(t==='joueurs')b.textContent='Joueurs';
     if(t==='equipes')b.textContent='Équipes';
+    if(t==='regles')b.textContent='Règles';
   });
   setSub();
 }
