@@ -359,10 +359,12 @@ const tmOf=(k,i)=>k==='G'?i:k==='A'?(i>>2):(i>>1);
 function teamNames(t){const sl=S.teams.slots,out=[];['G','DG','DD','C','A'].forEach(k=>sl[k].forEach((id,i)=>{if(id&&tmOf(k,i)===t&&P(id))out.push(P(id).n.toLowerCase());}));return out;}
 function deliverFile(blob,fname,type){
   let file=null;try{file=new File([blob],fname,{type});}catch(e){}
-  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:fname}).catch(()=>{});return;}
+  let touch=false;try{touch=window.matchMedia('(pointer:coarse)').matches;}catch(e){}
+  if(touch&&file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:fname}).catch(()=>{});return;}
   const u=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=u;a.download=fname;a.rel='noopener';document.body.appendChild(a);a.click();
   setTimeout(()=>{a.remove();URL.revokeObjectURL(u);},8000);
+  toast('Fichier téléchargé: '+fname+'. Cherche-le dans tes téléchargements.');
 }
 function updHR(){try{document.body&&document.body.classList.toggle('hr',S.hideR);const b=$('#hrbtn');if(b){b.textContent=S.hideR?'Cotes masquées':'Cotes visibles';b.setAttribute('aria-pressed',S.hideR?'true':'false');}}catch(e){}}
 function save(){try{localStorage.setItem(LKEY,JSON.stringify({leagues:S.leagues,cur:S.cur}));}catch(e){}syncCheck();}
