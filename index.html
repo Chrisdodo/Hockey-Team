@@ -264,15 +264,15 @@ function buildTeams(list,hist){
 function pickPlayers(list){
   /* Principe: tous les réguliers sont placés avant le moindre remplaçant, peu importe la position à combler.
      Chacun joue d'abord à sa position; un joueur en trop comble ensuite un trou ailleurs.
-     Seule exception demandée: un vrai centre (même remplaçant) passe avant un ailier qui peut jouer centre. */
+     Au centre: les réguliers d'abord (vrais centres, puis ailiers A/C), puis les remplaçants (vrais centres, puis A/C). */
   const tier=p=>p.s==='S'?1:0;
   const by={G:[],DG:[],DD:[],C:[],A:[]};
   list.forEach(p=>by[p.p].push(p));
   const role={};
   const cnt=(...ks)=>Object.values(role).filter(v=>ks.includes(v)).length;
   shuffle(by.G).sort((x,y)=>tier(x)-tier(y)).slice(0,2).forEach(p=>{role[p.id]='G';});
-  /* Centres: les vrais centres d'abord, puis les ailiers qui jouent centre */
-  shuffle(by.C.concat(by.A.filter(p=>p.x))).sort((x,y)=>(x.p==='C'?0:1)-(y.p==='C'?0:1)||tier(x)-tier(y)).slice(0,4).forEach(p=>{role[p.id]='C';});
+  /* Centres: un régulier passe toujours avant un remplaçant, même si c'est un ailier A/C; à statut égal, le vrai centre passe d'abord */
+  shuffle(by.C.concat(by.A.filter(p=>p.x))).sort((x,y)=>tier(x)-tier(y)||(x.p==='C'?0:1)-(y.p==='C'?0:1)).slice(0,4).forEach(p=>{role[p.id]='C';});
   const D=by.DG.concat(by.DD),F=[...by.C,...by.A];
   [0,1].forEach(tr=>{
     const dT=shuffle(D.filter(p=>tier(p)===tr));
@@ -672,7 +672,7 @@ function viewRules(){
   card('Qui joue en premier',[
     '<b>Les réguliers passent toujours avant les remplaçants</b>, peu importe la position à combler.',
     'Un remplaçant sert seulement à boucher un trou qui reste après avoir placé tous les réguliers présents.',
-    '<b>Exception:</b> un vrai centre, même remplaçant, passe avant un ailier qui peut jouer centre.',
+    '<b>Au centre:</b> un régulier passe avant un remplaçant, même si c\'est un ailier qui peut jouer centre (A/C). À statut égal, un vrai centre passe avant un A/C.',
     'Gardien: un seul par équipe, un régulier avant un remplaçant. Impossible d\'avoir 2 gardiens d\'un côté et aucun de l\'autre.'])+
   card('Positions flexibles',[
     '<b>Centre:</b> peut aussi jouer ailier. <b>Ailier A/C:</b> peut aussi jouer centre.',
