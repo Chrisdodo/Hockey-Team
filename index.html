@@ -293,9 +293,9 @@ function pickPlayers(list){
   let need=12-cnt('C','A');
   if(need>0){
     const nD=()=>cnt('DG','DD');
-    const sub=shuffle(D.filter(p=>role[p.id]&&tier(p)===1));
-    const reg=shuffle(D.filter(p=>role[p.id]&&tier(p)===0));
-    const grp=[sub,reg];
+    /* Les défenseurs qui ont la case « peut jouer ailier » sont déplacés les premiers */
+    const pl=(fl,tr)=>shuffle(D.filter(p=>role[p.id]&&!!p.x===fl&&tier(p)===tr));
+    const grp=[pl(true,1),pl(true,0),pl(false,1),pl(false,0)];
     grp.forEach(g=>{
       while(need>0&&g.length&&nD()>4){
         const k=cnt('DG')>=cnt('DD')?'DG':'DD';
@@ -314,6 +314,7 @@ function pickPlayers(list){
 const POS={G:'Gardien',DG:'Défenseur gauche',DD:'Défenseur droit',C:'Centre',A:'Ailier'};
 const SEGL={G:'Gardien',C:'Centre',A:'Ailier',DG:'Déf. gauche',DD:'Déf. droit'};
 const PL={G:'Gardiens',DG:'Défenseurs gauches',DD:'Défenseurs droits',C:'Centres',A:'Ailiers'};
+const XP=k=>k==='A'||k==='DG'||k==='DD'; /* postes avec la case « peut jouer une autre position » (A: centre; DG/DD: ailier) */
 const ORDER=['G','DG','DD','C','A'],SEGORD=['G','C','A','DG','DD'];
 const IDEAL={G:1,C:2,A:4,DD:2,DG:2};
 const $=s=>document.querySelector(s);
@@ -395,7 +396,7 @@ function viewPlayers(){
   <label class="fld"><span>Nom</span><input id="dn" type="text" maxlength="40" autocomplete="off" placeholder="Ex.: Marc" value="${esc(S.draft.n)}"></label>
   <div class="fld"><span>Poste</span>${seg('draftPos',S.draft.p)}</div>
   <p class="hint">Un centre peut aussi jouer ailier.</p>
-  ${S.draft.p==='A'?`<label class="xrow"><input type="checkbox" id="dx" ${S.draft.x?'checked':''}> Peut aussi jouer centre</label>`:''}
+  ${XP(S.draft.p)?`<label class="xrow"><input type="checkbox" id="dx" ${S.draft.x?'checked':''}> ${S.draft.p==='A'?'Peut aussi jouer centre':'Peut aussi jouer ailier'}</label>`:''}
   <div class="fld"><span>Statut</span>${seg('draftStat',S.draft.s,'',['R','S'],STL)}</div>
   <label class="fld"><span>Cote : <output id="dro">${S.draft.r}</output> sur 10</span><input id="dr" type="range" min="1" max="10" step="1" value="${S.draft.r}"></label>
   <p class="hint">1-3 débutant · 4-6 moyen · 7-8 fort · 9-10 très fort</p>
@@ -411,11 +412,11 @@ function viewPlayers(){
           <label class="fld"><span>Nom</span><input type="text" maxlength="40" data-f="name" data-id="${p.id}" value="${esc(p.n)}"></label>
           <div class="fld"><span>Poste</span>${seg('setPos',p.p,p.id)}</div>
           <div class="fld"><span>Statut</span>${seg('setStat',p.s,p.id,['R','S'],STL)}</div>
-          ${p.p==='A'?`<label class="xrow"><input type="checkbox" data-f="x" data-id="${p.id}" ${p.x?'checked':''}> Peut aussi jouer centre</label>`:''}
+          ${XP(p.p)?`<label class="xrow"><input type="checkbox" data-f="x" data-id="${p.id}" ${p.x?'checked':''}> ${p.p==='A'?'Peut aussi jouer centre':'Peut aussi jouer ailier'}</label>`:''}
           <label class="fld"><span>Cote : <output id="ero">${p.r}</output> sur 10</span><input type="range" min="1" max="10" step="1" data-f="rate" data-id="${p.id}" value="${p.r}"></label>
           <div class="row2"><button class="btn danger" data-a="del" data-id="${p.id}">${S.confirmDel===p.id?'Confirmer':'Supprimer'}</button><button class="btn primary" data-a="done">Terminé</button></div></div>`;
       }else{
-        h+=`<${ro?'div':'button'} class="row${p.s==='S'?' sub':''}"${ro?'':` data-a="edit" data-id="${p.id}"`}><span class="nm">${esc(p.n)}${p.ex?' <span class="hint">(exemple)</span>':''}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':p.p}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<span class="rt">${p.r}</span></${ro?'div':'button'}>`;
+        h+=`<${ro?'div':'button'} class="row${p.s==='S'?' sub':''}"${ro?'':` data-a="edit" data-id="${p.id}"`}><span class="nm">${esc(p.n)}${p.ex?' <span class="hint">(exemple)</span>':''}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':p.x&&(p.p==='DG'||p.p==='DD')?p.p+'/A':p.p}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<span class="rt">${p.r}</span></${ro?'div':'button'}>`;
       }
     });
     h+='</div>';
@@ -520,7 +521,7 @@ function teamCard(t){
 function benchCard(){
   const L=S.teams.bench.map(P).filter(Boolean).sort(byName);
   if(!L.length)return '';
-  return `<section class="card"><h2>Banc (${L.length})</h2><p class="hint">Présents mais non placés: les équipes sont pleines, ou les remplaçants ne sont pas nécessaires. Pour en placer un à la place d'un autre, touche ce joueur dans l'équipe.</p><div class="list">`+L.map(p=>`<div class="row${p.s==='S'?' sub':''}"><span class="nm">${esc(p.n)}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':p.p}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<button class="mini" data-a="toTeam" data-t="A" data-id="${p.id}">Blanc</button><button class="mini" data-a="toTeam" data-t="B" data-id="${p.id}">Noir</button></div>`).join('')+'</div></section>';
+  return `<section class="card"><h2>Banc (${L.length})</h2><p class="hint">Présents mais non placés: les équipes sont pleines, ou les remplaçants ne sont pas nécessaires. Pour en placer un à la place d'un autre, touche ce joueur dans l'équipe.</p><div class="list">`+L.map(p=>`<div class="row${p.s==='S'?' sub':''}"><span class="nm">${esc(p.n)}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':p.x&&(p.p==='DG'||p.p==='DD')?p.p+'/A':p.p}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<button class="mini" data-a="toTeam" data-t="A" data-id="${p.id}">Blanc</button><button class="mini" data-a="toTeam" data-t="B" data-id="${p.id}">Noir</button></div>`).join('')+'</div></section>';
 }
 function teamText(){
   const sl=S.teams.slots,e=evalSlots(sl),nm=id=>id&&P(id)?P(id).n:'—';
@@ -676,8 +677,9 @@ function viewRules(){
   card('Positions flexibles',[
     '<b>Centre:</b> peut aussi jouer ailier. <b>Ailier A/C:</b> peut aussi jouer centre.',
     '<b>Défenseur gauche ou droit:</b> joue d\'abord de son côté. Il passe de l\'autre côté seulement s\'il en manque.',
+    '<b>Défenseur « peut aussi jouer ailier »</b> (case à cocher, étiquette DG/A ou DD/A): quand il manque d\'attaquants, ces défenseurs sont déplacés à l\'ailier avant les autres, puis les remplaçants, puis les réguliers.',
     '<b>Trous à la défense:</b> s\'il reste des attaquants disponibles, ils comblent la défense, même sans défenseur du bon côté (étiquette « Attaquant »).',
-    '<b>Jamais de trou à l\'avant:</b> s\'il manque d\'attaquants, des défenseurs jouent ailier (les remplaçants sont déplacés en premier pour que les réguliers gardent leur position, puis les réguliers). On garde toujours au moins 4 défenseurs, soit 2 par équipe.',
+    '<b>Jamais de trou à l\'avant:</b> s\'il manque d\'attaquants, des défenseurs jouent ailier: d\'abord ceux qui ont la case « peut aussi jouer ailier », puis les autres. Dans chaque groupe, les remplaçants sont déplacés en premier pour que les réguliers gardent leur position, puis les réguliers. On garde toujours au moins 4 défenseurs, soit 2 par équipe.',
     'S\'il manque de centres, les meilleurs ailiers jouent au centre plutôt que de laisser une place vide.'])+
   card('Équilibre des équipes',[
     '<b>Force totale</b> la plus égale possible entre Blanc et Noir.',
@@ -759,7 +761,7 @@ async function copy(text,ok){
   render();
 }
 function encList(){
-  const arr=S.players.map(p=>[p.n,p.p,p.r,p.s,p.p==='A'&&p.x?1:0]);
+  const arr=S.players.map(p=>[p.n,p.p,p.r,p.s,XP(p.p)&&p.x?1:0]);
   return btoa(unescape(encodeURIComponent(JSON.stringify(arr)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 function decList(t){
@@ -772,7 +774,7 @@ function mergeList(data){
   let add=0,upd=0;
   data.forEach(o=>{
     if(!o||typeof o.n!=='string'||!ORDER.includes(o.p))return;
-    const n=o.n.trim().slice(0,40),r=Math.min(10,Math.max(1,Math.round(Number(o.r)))),st=o.s==='S'?'S':'R',x=o.p==='A'&&!!o.x;
+    const n=o.n.trim().slice(0,40),r=Math.min(10,Math.max(1,Math.round(Number(o.r)))),st=o.s==='S'?'S':'R',x=XP(o.p)&&!!o.x;
     if(!n||!Number.isFinite(r))return;
     const ex=S.players.find(p=>p.n.toLowerCase()===n.toLowerCase());
     if(ex){ex.p=o.p;ex.r=r;ex.s=st;ex.x=x;ex.ex=false;upd++;}
@@ -784,7 +786,7 @@ function mergeList(data){
 }
 const GSIG='hockey-groupe-sig';
 const hashStr=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return String(h);};
-const backupData=()=>({app:'hockey-equipes',v:2,exported:new Date().toISOString(),leagues:S.leagues.map(l=>({id:l.id,name:l.name,players:l.players.filter(p=>!p.ex).map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:p.p==='A'&&!!p.x}))}))});
+const backupData=()=>({app:'hockey-equipes',v:2,exported:new Date().toISOString(),leagues:S.leagues.map(l=>({id:l.id,name:l.name,players:l.players.filter(p=>!p.ex).map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:XP(p.p)&&!!p.x}))}))});
 function parseBackup(text){
   let o;try{o=JSON.parse(text);}catch(e){toast('Fichier non reconnu.');return;}
   const arr=o&&Array.isArray(o.leagues)?o.leagues:null;
@@ -801,7 +803,7 @@ function bkCard(){
   return `<section class="card"><h2>Sauvegarde de toutes les ligues</h2><p class="hint">Garde une copie de toutes tes listes (${S.leagues.length} ligue${S.leagues.length>1?'s':''}). Elle te permet de tout restaurer si les données sont perdues.</p><button class="btn" data-a="exportAll">Enregistrer la sauvegarde (fichier)</button><button class="btn" data-a="copyBackup">Copier la sauvegarde (texte)</button><label class="fld"><span>Importer un fichier de sauvegarde</span><input id="bkfile" type="file" accept=".json,application/json,text/plain"></label><label class="fld"><span>Ou colle le texte de la sauvegarde</span><textarea id="bkpaste" rows="3" placeholder="{...}"></textarea></label><button class="btn" data-a="importPaste">Importer le texte collé</button><p class="msg" role="status">${esc(S.msg)}</p>${S.fallback?`<textarea readonly rows="5" aria-label="Texte à copier">${esc(S.fallback)}</textarea>`:''}</section>`;
 }
 function normList(a){
-  return a.filter(o=>o&&typeof o.n==='string'&&ORDER.includes(o.p)).map(o=>({n:o.n.trim().slice(0,40),p:o.p,r:Math.min(10,Math.max(1,Math.round(Number(o.r))||5)),s:o.s==='S'?'S':'R',x:o.p==='A'&&!!o.x})).filter(o=>o.n);
+  return a.filter(o=>o&&typeof o.n==='string'&&ORDER.includes(o.p)).map(o=>({n:o.n.trim().slice(0,40),p:o.p,r:Math.min(10,Math.max(1,Math.round(Number(o.r))||5)),s:o.s==='S'?'S':'R',x:XP(o.p)&&!!o.x})).filter(o=>o.n);
 }
 function checkGroup(){
   if(!SHARE_LINK||CLOUD||typeof fetch!=='function')return;
@@ -819,9 +821,9 @@ const isMaster=()=>!CLOUD||S.role==='master';
 const canEditL=id=>!CLOUD||(S.admin&&(S.role==='master'||S.own.includes(id)));
 const canEdit=()=>canEditL(S.cur);
 const sigLeagues=()=>isMaster()?S.leagues:S.leagues.filter(l=>S.own.includes(l.id));
-const lSig=l=>JSON.stringify([l.name,l.players.filter(p=>!p.ex).map(p=>[p.n,p.p,p.r,p.s,p.p==='A'&&p.x?1:0])]);
+const lSig=l=>JSON.stringify([l.name,l.players.filter(p=>!p.ex).map(p=>[p.n,p.p,p.r,p.s,XP(p.p)&&p.x?1:0])]);
 const lMap=()=>{const m={};S.leagues.forEach(l=>{m[l.id]=lSig(l);});return m;};
-const rosterSig=()=>JSON.stringify(sigLeagues().map(l=>[l.id,l.name,l.players.filter(p=>!p.ex).map(p=>[p.n,p.p,p.r,p.s,p.p==='A'&&p.x?1:0])]));
+const rosterSig=()=>JSON.stringify(sigLeagues().map(l=>[l.id,l.name,l.players.filter(p=>!p.ex).map(p=>[p.n,p.p,p.r,p.s,XP(p.p)&&p.x?1:0])]));
 const hasReal=()=>S.leagues.some(l=>l.players.some(p=>!p.ex));
 const api=(method,path,body,pin)=>fetch(API_URL.replace(/\/$/,'')+path,{method,cache:'no-store',headers:Object.assign({},body?{'Content-Type':'application/json'}:{},pin?{'X-Admin-Pin':pin}:{}),body:body?JSON.stringify(body):undefined});
 function subText(){return curL().name+' · '+S.players.length+' joueurs'+(CLOUD?(S.admin?(S.cloud.dirty?' · à publier':' · publié'):(S.cloud.online===false?' · hors ligne':' · partagée')):'');}
@@ -857,7 +859,7 @@ function syncCheck(){
 async function push(){
   if(!S.admin||!S.cloud.dirty)return;
   const master=S.role==='master';
-  const sig=rosterSig(),leagues=sigLeagues().map(l=>({id:l.id,name:l.name,players:l.players.filter(p=>!p.ex).map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:p.p==='A'&&!!p.x}))}));
+  const sig=rosterSig(),leagues=sigLeagues().map(l=>({id:l.id,name:l.name,players:l.players.filter(p=>!p.ex).map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:XP(p.p)&&!!p.x}))}));
   if(master&&!leagues.some(l=>l.players.length)){S.cloud.dirty=false;setSub();return;}
   if(!leagues.length){S.cloud.dirty=false;setSub();return;}
   try{
@@ -867,7 +869,7 @@ async function push(){
       const c=await r.json(),cur=c.current;
       if(cur&&Array.isArray(cur.leagues)){
         /* Quelqu'un (un responsable) a publié entre-temps: on garde ses changements et on y ajoute ceux de CET appareil, ligue par ligue */
-        const wire=l=>({id:l.id,name:l.name,players:l.players.filter(p=>!p.ex).map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:p.p==='A'&&!!p.x}))});
+        const wire=l=>({id:l.id,name:l.name,players:l.players.filter(p=>!p.ex).map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:XP(p.p)&&!!p.x}))});
         let merged=cur.leagues.map(l=>({id:l.id,name:l.name,players:l.players}));
         S.leagues.forEach(l=>{
           if(S.cloud.lsig[l.id]===lSig(l))return;
@@ -942,22 +944,22 @@ function pinCard(){
   const has=S.pinsSet.includes(S.cur);
   return `<section class="card"><h2>Code de la ligue</h2><p class="hint">Le responsable de « ${esc(curL().name)} » utilise ce code pour modifier seulement les joueurs de cette ligue. ${has?'Un code est défini.':'Aucun code défini.'}</p><label class="fld"><span>${has?'Nouveau code (6 caractères ou plus)':'Code (6 caractères ou plus)'}</span><input id="lpin" type="password" autocomplete="off" maxlength="40"></label><div class="row2"><button class="btn" data-a="setLeaguePin">${has?'Changer le code':'Définir le code'}</button>${has?'<button class="btn" data-a="clearLeaguePin">Retirer le code</button>':''}</div></section>`;
 }
-function exportText(){return JSON.stringify(S.players.map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:p.p==='A'&&!!p.x})));}
+function exportText(){return JSON.stringify(S.players.map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:XP(p.p)&&!!p.x})));}
 
 /* ---------- Actions ---------- */
 const A={
-  draftPos(el){S.draft.p=el.dataset.v;if(S.draft.p!=='A')S.draft.x=false;render();},
+  draftPos(el){const o=S.draft.p;S.draft.p=el.dataset.v;if(!XP(S.draft.p)||(o==='A')!==(S.draft.p==='A'))S.draft.x=false;render();},
   draftStat(el){S.draft.s=el.dataset.v;render();},
   setStat(el){const p=P(el.dataset.id);if(p){p.s=el.dataset.v;p.ex=false;S.teams=null;save();render();}},
   add(){
     const n=S.draft.n.trim();
     if(!n){S.msg='Entre un nom.';render();return;}
-    const id=uid();S.players.push({id,n,p:S.draft.p,r:S.draft.r,s:S.draft.s,x:S.draft.p==='A'&&S.draft.x});S.present[id]=true;S.teams=null;
+    const id=uid();S.players.push({id,n,p:S.draft.p,r:S.draft.r,s:S.draft.s,x:XP(S.draft.p)&&S.draft.x});S.present[id]=true;S.teams=null;
     S.draft.n='';S.draft.x=false;S.msg='';save();render();
   },
   edit(el){S.editing=el.dataset.id;S.confirmDel=null;render();},
   done(){S.editing=null;S.confirmDel=null;render();},
-  setPos(el){const p=P(el.dataset.id);if(p){p.p=el.dataset.v;if(p.p!=='A')p.x=false;p.ex=false;S.teams=null;save();render();}},
+  setPos(el){const p=P(el.dataset.id);if(p){const o=p.p;p.p=el.dataset.v;if(!XP(p.p)||(o==='A')!==(p.p==='A'))p.x=false;p.ex=false;S.teams=null;save();render();}},
   del(el){
     const id=el.dataset.id;
     if(S.confirmDel!==id){S.confirmDel=id;render();return;}
