@@ -381,7 +381,11 @@ const byRate=(a,b)=>b.r-a.r||byName(a,b);
 const presentList=()=>S.players.filter(p=>S.present[p.id]);
 const canRoles=p=>p.p==='C'?['C','A']:p.p==='A'&&p.x?['A','C']:p.p==='DG'?['DG','DD']:p.p==='DD'?['DD','DG']:[p.p];
 const STL={R:'Régulier',S:'Remplaçant'};
-const wingSel=(f,id,v)=>`<label class="fld"><span>Peut jouer ailier (priorité s'il manque d'attaquants)</span><select ${f==='dxs'?'id="dxs"':`data-f="${f}" data-id="${id}"`}>${[[0,'Non'],[1,'Oui, 1er choix'],...[2,3,4,5,6,7,8].map(k=>[k,'Oui, '+k+'e choix'])].map(([k,t])=>`<option value="${k}"${+v===k?' selected':''}>${t}</option>`).join('')}</select></label>`;
+const wingSel=(f,id,v)=>{
+  /* Un choix déjà pris par un autre défenseur de la ligue disparaît de la liste */
+  const taken=new Set(S.players.filter(q=>(q.p==='DG'||q.p==='DD')&&q.id!==id&&xval(q)).map(xval));
+  const opts=[[0,'Non'],...[1,2,3,4,5,6,7,8].filter(k=>!taken.has(k)||k===+v).map(k=>[k,'Oui, '+(k===1?'1er':k+'e')+' choix'])];
+  return `<label class="fld"><span>Peut jouer ailier (priorité s'il manque d'attaquants)</span><select ${f==='dxs'?'id="dxs"':`data-f="${f}" data-id="${id}"`}>${opts.map(([k,t])=>`<option value="${k}"${+v===k?' selected':''}>${t}</option>`).join('')}</select></label>`;};
 const seg=(act,val,id,opts=SEGORD,lab=SEGL)=>`<div class="seg${opts.length===2?' two':''}">`+opts.map(k=>`<button type="button" class="${val===k?'on':''}" aria-pressed="${val===k}" data-a="${act}" data-v="${k}"${id?` data-id="${id}"`:''}>${lab[k]}</button>`).join('')+'</div>';
 
 /* ---------- Vue Joueurs ---------- */
@@ -683,7 +687,7 @@ function viewRules(){
   card('Positions flexibles',[
     '<b>Centre:</b> peut aussi jouer ailier. <b>Ailier A/C:</b> peut aussi jouer centre.',
     '<b>Défenseur gauche ou droit:</b> joue d\'abord de son côté. Il passe de l\'autre côté seulement s\'il en manque.',
-    '<b>Défenseur qui peut jouer ailier:</b> choisis « Oui » avec une priorité de 1 à 8 (étiquette DG/A1, DD/A2, etc.). Quand il manque d\'attaquants, le 1er choix est envoyé à l\'avant en premier, puis le 2e, puis le 3e, et ainsi de suite. À priorité égale, les remplaçants passent avant les réguliers.',
+    '<b>Défenseur qui peut jouer ailier:</b> choisis « Oui » avec une priorité de 1 à 8 (étiquette DG/A1, DD/A2, etc.). Quand il manque d\'attaquants, le 1er choix est envoyé à l\'avant en premier, puis le 2e, puis le 3e, et ainsi de suite. Un numéro déjà donné à un défenseur n\'est plus offert aux autres. À priorité égale, les remplaçants passent avant les réguliers.',
     '<b>Trous à la défense:</b> s\'il reste des attaquants disponibles, ils comblent la défense, même sans défenseur du bon côté (étiquette « Attaquant »).',
     '<b>Jamais de trou à l\'avant:</b> s\'il manque d\'attaquants, des défenseurs jouent ailier: d\'abord ceux qui ont une priorité (1er choix, puis 2e, etc.), puis les autres. À priorité égale, les remplaçants sont déplacés en premier pour que les réguliers gardent leur position, puis les réguliers. On garde toujours au moins 4 défenseurs, soit 2 par équipe.',
     'S\'il manque de centres, les meilleurs ailiers jouent au centre plutôt que de laisser une place vide.'])+
