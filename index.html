@@ -632,20 +632,26 @@ function drawPage(){
     return y;
   };
   const yEnd=Math.max(card(0,M),card(1,M+cw+30));
-  const bn=S.teams.bench.map(P).filter(Boolean).sort(byName);
+  /* Bas de page: seulement les réguliers. Les remplaçants non utilisés ne sont pas affichés. */
+  const bnReg=S.teams.bench.map(P).filter(p=>p&&p.s!=='S').sort(byName);
+  const absReg=S.players.filter(p=>p.s!=='S'&&!S.present[p.id]).sort(byName);
   let y=yEnd+36;
-  if(bn.length){
-    txt(`BANC (${bn.length})`,M,y+8,`700 30px ${COND}`,INK);y+=30;
+  const chips=(title,list)=>{
+    if(!list.length||y+44>H-90)return;
+    txt(`${title} (${list.length})`,M,y+8,`700 30px ${COND}`,INK);y+=30;
     let x=M,shown=0;c.font=`600 22px ${BODY}`;
-    for(const p of bn){
-      const t=p.n+(p.s==='S'?' · Rempl.':''),w=c.measureText(t).width+30;
+    for(const p of list){
+      const t=p.n,w=c.measureText(t).width+30;
       if(x+w>W-M){x=M;y+=52;}
-      if(y+44>H-90){txt(`+ ${bn.length-shown} autres`,x,y+30,`600 22px ${BODY}`,MUTED);break;}
-      rr(x,y,w,44,10);c.fillStyle=p.s==='S'?SUBBG:'#fff';c.fill();c.strokeStyle=p.s==='S'?SUB:LINE;c.lineWidth=2;c.stroke();
-      txt(t,x+15,y+30,`600 22px ${BODY}`,p.s==='S'?SUB:INK);
+      if(y+44>H-90){txt(`+ ${list.length-shown} autres`,x,y+30,`600 22px ${BODY}`,MUTED);y+=52;return;}
+      rr(x,y,w,44,10);c.fillStyle='#fff';c.fill();c.strokeStyle=LINE;c.lineWidth=2;c.stroke();
+      txt(t,x+15,y+30,`600 22px ${BODY}`,INK);
       x+=w+10;shown++;
     }
-  }
+    y+=84;
+  };
+  chips('RÉGULIERS NON PLACÉS',bnReg);
+  chips('RÉGULIERS ABSENTS',absReg);
   txt((S.hideR?'':'Les chiffres sont les cotes de talent. ')+'Orange = remplaçant. A/C = ailier qui peut jouer centre.',M,H-40,`500 17px ${BODY}`,MUTED);
   txt('© ChrisD',W-M,H-40,`500 17px ${BODY}`,MUTED,'right');
   return cv;
