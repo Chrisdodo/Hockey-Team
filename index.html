@@ -506,18 +506,19 @@ function swapPanel(id){
   const grp=(title,list)=>!list.length?'':`<div class="cgrp"><div class="lbl">${title}</div>`+list.map((c,ix)=>`<button class="cand${ix===0?' best':''}" data-a="swap" data-id="${id}" data-w="${c.w}"><span class="cn">${c.p?esc(c.p.n):'Place libre'}${c.p&&c.p.p==='A'&&c.p.x?' <span class="tag">A/C</span>':''}${c.p&&c.p.s==='S'?' <span class="tag sub">Rempl.</span>':''}<small>${esc(c.where)}</small></span><span class="cr">${c.p?c.p.r:'—'}</span><span class="cs">Écart d'équipes ${c.sc.diff}${c.sc.lines!==null?' · écart entre les lignes '+c.sc.lines:''}</span></button>`).join('')+'</div>';
   return `<div class="swap"><h4>Échanger ${esc(p.n)} (${a.k}) avec</h4>${grp('Équipe '+oname+' (même position)',cs.other)}${grp(mname+' · changer de ligne',cs.same)}${grp('Banc',cs.bench)}<div class="acts"><button class="btn sm" data-a="bench" data-id="${id}">Envoyer au banc</button><button class="link" data-a="unsel">Annuler</button></div></div>`;
 }
-function slot(id,cap){
+function slot(id,cap,lab){
+  lab=lab||cap;
   const p=id&&P(id);
-  if(!p)return `<div class="slot empty"><span class="cap"><span class="cl"><b class="pos ${cap}">${cap}</b></span></span><span class="nm2">Libre</span></div>`;
+  if(!p)return `<div class="slot empty"><span class="cap"><span class="cl"><b class="pos ${cap}">${lab}</b></span></span><span class="nm2">Libre</span></div>`;
   const sub=p.s==='S';
-  return `<button class="slot${sub?' sub':''}${S.sel===id?' sel':''}" data-a="sel" data-id="${id}"><span class="cap"><span class="cl"><b class="pos ${cap}">${cap}</b>${p.p==='C'&&cap==='A'?'<i class="tg">Centre</i>':''}${p.p==='A'&&p.x?'<i class="tg ac">A/C</i>':''}${(cap==='A'||cap==='C')&&(p.p==='DG'||p.p==='DD')?'<i class="tg">Défenseur</i>':''}${cap==='C'&&p.p==='A'&&!p.x?'<i class="tg">Ailier</i>':''}${(cap==='DG'||cap==='DD')&&p.p!==cap?`<i class="tg">${p.p==='DG'||p.p==='DD'?'Joue '+(cap==='DG'?'gauche':'droite'):'Attaquant'}</i>`:''}${sub?'<i class="tg sub">Rempl.</i>':''}</span><span class="rt2">${p.r}</span></span><span class="nm2">${esc(p.n)}</span></button>`;
+  return `<button class="slot${sub?' sub':''}${S.sel===id?' sel':''}" data-a="sel" data-id="${id}"><span class="cap"><span class="cl"><b class="pos ${cap}">${lab}</b>${p.p==='C'&&cap==='A'?'<i class="tg">Centre</i>':''}${p.p==='A'&&p.x?'<i class="tg ac">A/C</i>':''}${(cap==='A'||cap==='C')&&(p.p==='DG'||p.p==='DD')?'<i class="tg">Défenseur</i>':''}${cap==='C'&&p.p==='A'&&!p.x?'<i class="tg">Ailier</i>':''}${(cap==='DG'||cap==='DD')&&p.p!==cap?`<i class="tg">${p.p==='DG'||p.p==='DD'?'Joue '+(cap==='DG'?'gauche':'droite'):'Attaquant'}</i>`:''}${sub?'<i class="tg sub">Rempl.</i>':''}</span><span class="rt2">${p.r}</span></span><span class="nm2">${esc(p.n)}</span></button>`;
 }
 function teamCard(t){
   const sl=S.teams.slots,e=evalSlots(sl),name=t?'Noir':'Blanc',cls=t?'b':'w';
   const g=e.cnt[t].G,sk=e.n[t]-g,avg=e.n[t]?(e.tot[t]/e.n[t]).toFixed(1):'0';
   const line=(label,sum,items)=>{
     const hit=items.some(it=>it.id&&it.id===S.sel);
-    return `<div class="ln"><div class="lbl"><span>${label}</span>${sum===null?'':`<b>${sum}</b>`}</div><div class="cells c${items.length}">${items.map(it=>slot(it.id,it.cap)).join('')}</div>${hit?swapPanel(S.sel):''}</div>`;
+    return `<div class="ln"><div class="lbl"><span>${label}</span>${sum===null?'':`<b>${sum}</b>`}</div><div class="cells c${items.length}">${items.map(it=>slot(it.id,it.cap,it.lab)).join('')}</div>${hit?swapPanel(S.sel):''}</div>`;
   };
   const sec=(title,sum)=>`<h3 class="sec"><span style="color:inherit">${title}</span><span>${sum}</span></h3>`;
   let h=`<section class="team ${cls}"><header><h2>${name}</h2><div class="tot">${e.tot[t]}<small>${sk} joueurs + ${g} G · moy. ${avg}</small></div></header><div class="body">`;
@@ -525,7 +526,7 @@ function teamCard(t){
   h+=sec('Défense',e.sum[t].DG+e.sum[t].DD);
   for(let l=0;l<2;l++){const i=2*t+l;h+=line('Paire '+(l+1),e.pair[i],[{id:sl.DG[i],cap:'DG'},{id:sl.DD[i],cap:'DD'}]);}
   h+=sec('Attaque',e.sum[t].C+e.sum[t].A);
-  for(let l=0;l<2;l++){const j=2*t+l;h+=line('Trio '+(l+1),e.trio[j],[{id:sl.A[2*j],cap:'A'},{id:sl.C[j],cap:'C'},{id:sl.A[2*j+1],cap:'A'}]);}
+  for(let l=0;l<2;l++){const j=2*t+l;h+=line('Trio '+(l+1),e.trio[j],[{id:sl.A[2*j],cap:'A',lab:'AG'},{id:sl.C[j],cap:'C'},{id:sl.A[2*j+1],cap:'A',lab:'AD'}]);}
   return h+'</div></section>';
 }
 function absentCard(){
@@ -543,7 +544,7 @@ function teamText(){
   const f=(t,name)=>{
     let x=`${name}${S.hideR?'':` (force ${e.tot[t]})`}\nGardien: ${nm(sl.G[t])}`;
     for(let l=0;l<2;l++){const i=2*t+l;x+=`\nPaire ${l+1}: ${nm(sl.DG[i])} - ${nm(sl.DD[i])}`;}
-    for(let l=0;l<2;l++){const j=2*t+l;x+=`\nTrio ${l+1}: ${nm(sl.A[2*j])} - ${nm(sl.C[j])} - ${nm(sl.A[2*j+1])}`;}
+    for(let l=0;l<2;l++){const j=2*t+l;x+=`\nTrio ${l+1}: AG ${nm(sl.A[2*j])} - C ${nm(sl.C[j])} - AD ${nm(sl.A[2*j+1])}`;}
     return x;
   };
   let t=(curL().name.toUpperCase()+'\n\n')+f(0,'ÉQUIPE BLANCHE')+'\n\n'+f(1,'ÉQUIPE NOIRE');
@@ -592,17 +593,18 @@ function drawPage(){
     return t;
   };
   const CH=92;
-  const cell=(x,y,w,id,cap)=>{
+  const cell=(x,y,w,id,cap,lab)=>{
+    lab=lab||cap;
     const p=id&&P(id);
     rr(x,y,w,CH,10);
     if(!p){c.fillStyle='#f6f9fc';c.fill();c.setLineDash([6,5]);c.strokeStyle=LINE;c.lineWidth=2;c.stroke();c.setLineDash([]);
-      txt(cap,x+14,y+30,`700 18px ${BODY}`,KC[cap]||MUTED);txt('Libre',x+14,y+72,`italic 500 24px ${BODY}`,MUTED);return;}
+      txt(lab,x+14,y+30,`700 18px ${BODY}`,KC[cap]||MUTED);txt('Libre',x+14,y+72,`italic 500 24px ${BODY}`,MUTED);return;}
     const sub=p.s==='S';
     c.fillStyle=sub?SUBBG:'#fff';c.fill();c.strokeStyle=sub?SUB:LINE;c.lineWidth=2;c.stroke();
     if(sub){c.save();rr(x,y,w,CH,10);c.clip();c.fillStyle=SUB;c.fillRect(x,y,8,CH);c.restore();}
     const px=x+(sub?18:14);
-    txt(cap,px,y+27,`700 19px ${BODY}`,KC[cap]||INK);
-    c.font=`700 19px ${BODY}`;const cw=c.measureText(cap).width;
+    txt(lab,px,y+27,`700 19px ${BODY}`,KC[cap]||INK);
+    c.font=`700 19px ${BODY}`;const cw=c.measureText(lab).width;
     const tg=tagsFor(p,cap).join(' · ');
     if(tg){const mw=w-(px-x)-cw-70;txt(tg,px+cw+8,y+27,fit(tg,Math.max(40,mw),14,10,600,BODY),sub?SUB:MUTED);}
     if(!S.hideR)txt(String(p.r),x+w-12,y+34,`700 34px ${COND}`,INK,'right');
@@ -626,14 +628,14 @@ function drawPage(){
     const row=(label,sum,items)=>{
       if(label){txt(label,ix,y+20,`600 17px ${BODY}`,MUTED);if(sum!==null&&!S.hideR)txt(String(sum),ix+iw,y+20,`700 19px ${BODY}`,INK,'right');y+=28;}
       const n=items.length,gap=8,w=(iw-gap*(n-1))/n;
-      items.forEach((it,i)=>cell(ix+i*(w+gap),y,w,it.id,it.cap));
+      items.forEach((it,i)=>cell(ix+i*(w+gap),y,w,it.id,it.cap,it.lab));
       y+=CH+10;
     };
     sec('Gardien',e.sum[t].G);row(null,null,[{id:sl.G[t],cap:'G'}]);
     sec('Défense',e.sum[t].DG+e.sum[t].DD);
     for(let l=0;l<2;l++){const i=2*t+l;row('Paire '+(l+1),e.pair[i],[{id:sl.DG[i],cap:'DG'},{id:sl.DD[i],cap:'DD'}]);}
     sec('Attaque',e.sum[t].C+e.sum[t].A);
-    for(let l=0;l<2;l++){const j=2*t+l;row('Trio '+(l+1),e.trio[j],[{id:sl.A[2*j],cap:'A'},{id:sl.C[j],cap:'C'},{id:sl.A[2*j+1],cap:'A'}]);}
+    for(let l=0;l<2;l++){const j=2*t+l;row('Trio '+(l+1),e.trio[j],[{id:sl.A[2*j],cap:'A',lab:'AG'},{id:sl.C[j],cap:'C'},{id:sl.A[2*j+1],cap:'A',lab:'AD'}]);}
     return y;
   };
   const yEnd=Math.max(card(0,M),card(1,M+cw+30));
@@ -697,6 +699,7 @@ function viewRules(){
     'Gardien: un seul par équipe, un régulier avant un remplaçant. Impossible d\'avoir 2 gardiens d\'un côté et aucun de l\'autre.'])+
   card('Positions flexibles',[
     '<b>Centre:</b> peut aussi jouer ailier. <b>Ailier A/C:</b> peut aussi jouer centre.',
+    '<b>Ailier gauche (AG) ou droit (AD):</b> une fois les équipes formées, chaque ailier reçoit son côté dans le trio: AG à gauche du centre, AD à droite. Le système l\'attribue, il n\'y a pas de préférence de côté pour les ailiers.',
     '<b>Défenseur gauche ou droit:</b> joue d\'abord de son côté. Il passe de l\'autre côté seulement s\'il en manque.',
     '<b>Défenseur qui peut jouer ailier:</b> choisis « Oui » avec une priorité de 1 à 8 (étiquette DG/A1, DD/A2, etc.). Quand il manque d\'attaquants, le 1er choix est envoyé à l\'avant en premier, puis le 2e, puis le 3e, et ainsi de suite. Un numéro déjà donné à un défenseur n\'est plus offert aux autres. À priorité égale, les remplaçants passent avant les réguliers.',
     '<b>Trous à la défense:</b> s\'il reste des attaquants disponibles, ils comblent la défense, même sans défenseur du bon côté (étiquette « Attaquant »).',
