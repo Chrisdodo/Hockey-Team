@@ -528,6 +528,11 @@ function teamCard(t){
   for(let l=0;l<2;l++){const j=2*t+l;h+=line('Trio '+(l+1),e.trio[j],[{id:sl.A[2*j],cap:'A'},{id:sl.C[j],cap:'C'},{id:sl.A[2*j+1],cap:'A'}]);}
   return h+'</div></section>';
 }
+function absentCard(){
+  const L=S.players.filter(p=>p.s!=='S'&&!S.present[p.id]).sort(byName);
+  if(!L.length)return '';
+  return `<section class="card"><h2>Réguliers absents (${L.length})</h2><p class="hint">Décochés dans l'onglet Présences. Ils ne sont pas placés dans les équipes.</p><div class="list">`+L.map(p=>`<div class="row"><span class="nm">${esc(p.n)}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':xval(p)&&(p.p==='DG'||p.p==='DD')?p.p+'/A'+xval(p):p.p}</span></div>`).join('')+'</div></section>';
+}
 function benchCard(){
   const L=S.teams.bench.map(P).filter(Boolean).sort(byName);
   if(!L.length)return '';
@@ -738,7 +743,7 @@ function viewTeams(){
     ${(!CLOUD||canEdit())?`<div class="row2">${S.teams.saved?'<button class="btn" disabled>Partie enregistrée ✓</button>':'<button class="btn" data-a="saveGame">Enregistrer cette partie</button>'}${getHist().length?`<button class="btn" data-a="clearHist">${S.confirmHist?'Confirmer l\'effacement':'Effacer l\'historique'}</button>`:''}</div>`:'<p class="hint">Un administrateur de la ligue enregistre les parties. L\'historique est partagé avec tous les appareils.</p>'}</div>
     <p class="hint">Maximum 10 joueurs et 1 gardien par équipe. Touche un joueur pour voir les échanges possibles avec un joueur de même position.</p>
     <p class="msg" role="status">${esc(S.msg)}</p>${S.fallback?`<textarea readonly rows="8" aria-label="Texte à copier">${esc(S.fallback)}</textarea>`:''}</section>`;
-  h+=teamCard(0)+teamCard(1)+benchCard();
+  h+=teamCard(0)+teamCard(1)+benchCard()+absentCard();
   return h;
 }
 
