@@ -465,6 +465,39 @@ function absCard(){
   }
   return h+`</section>`;
 }
+/* Réguliers non présents: quantité par poste, et remplaçants disponibles de préférence du même poste. */
+const SL={G:'Gardien',DG:'Défenseur gauche',DD:'Défenseur droit',C:'Centre',A:'Ailier',AG:'Ailier gauche',AD:'Ailier droit'};
+const gOf=p=>p.p==='G'?'G':(p.p==='DG'||p.p==='DD')?'D':'F';
+function missCard(){
+  const miss=S.players.filter(p=>p.s!=='S'&&!S.present[p.id]);
+  if(!miss.length)return '';
+  const NM={G:['gardien','gardiens'],D:['défenseur','défenseurs'],F:['attaquant','attaquants']};
+  const subs=S.players.filter(p=>p.s==='S'&&!S.present[p.id]);
+  const tag=p=>absAllowed()&&absOf(p.n,S.gdate)?' (absent prévu)':'';
+  let h=`<section class="card"><h2>Il manque ${miss.length} régulier${miss.length>1?'s':''}</h2>`;
+  const used=new Set(),G={};
+  ['G','D','F'].forEach(g=>{
+    const m=miss.filter(p=>gOf(p)===g);if(!m.length)return;
+    const avg=m.reduce((a,p)=>a+p.r,0)/m.length;
+    G[g]={m,avg,near:(a,b)=>Math.abs(a.r-avg)-Math.abs(b.r-avg)||byName(a,b),prop:[],alt:[]};
+    G[g].prop=subs.filter(p=>gOf(p)===g).sort(G[g].near).slice(0,m.length);
+    G[g].prop.forEach(p=>used.add(p.id));
+  });
+  Object.keys(G).forEach(g=>{
+    const x=G[g];
+    if(x.prop.length<x.m.length&&g!=='G')x.alt=subs.filter(p=>gOf(p)!=='G'&&gOf(p)!==g&&!used.has(p.id)).sort(x.near).slice(0,x.m.length-x.prop.length);
+    x.alt.forEach(p=>used.add(p.id));
+  });
+  ['G','D','F'].forEach(g=>{
+    const x=G[g];if(!x)return;const m=x.m,prop=x.prop,alt=x.alt;
+    h+=`<p class="hint"><b>${m.length} ${NM[g][m.length>1?1:0]}</b>: ${m.map(p=>esc(p.n)+tag(p)).join(', ')}.</p>`;
+    if(!prop.length&&!alt.length)h+=`<p class="hint">Aucun remplaçant disponible${g==='G'?' au but':''}.</p>`;
+    prop.forEach(p=>{h+=`<div class="absrow"><span><b>${esc(p.n)}</b> <span class="tag sub">Rempl.</span> ${SL[p.p]||p.p}</span><button class="btn xs" data-a="addSub" data-id="${p.id}">Ajouter</button></div>`;});
+    if(prop.length<m.length&&prop.length)h+=`<p class="hint">Seulement ${prop.length} remplaçant${prop.length>1?'s':''} de ce poste.</p>`;
+    alt.forEach(p=>{h+=`<div class="absrow"><span><b>${esc(p.n)}</b> <span class="tag sub">Rempl.</span> ${SL[p.p]||p.p} <i class="hint">(autre poste)</i></span><button class="btn xs" data-a="addSub" data-id="${p.id}">Ajouter</button></div>`;});
+  });
+  return h+`</section>`;
+}
 function trackCard(){
   if(!absAllowed())return '';
   const G=getHist();
@@ -580,7 +613,7 @@ function viewPlayers(){
 function viewPresence(){
   applyAbs();
   const pr=presentList(),c={};ORDER.forEach(k=>{c[k]=0;});pr.forEach(p=>c[kindOf(p)]++);
-  let h=absCard()+`<section class="card"><h2>Qui joue ce soir?</h2>
+  let h=absCard()+missCard()+`<section class="card"><h2>Qui joue ce soir?</h2>
     <div class="chips">${SEGORD.map(k=>`<span class="chip">${PL[k]} <b>${c[k]}</b></span>`).join('')}<span class="chip tot">Présents <b>${pr.length}</b></span></div>
     <p class="hint"><span class="tag sub">Rempl.</span> = remplaçant, placé seulement s'il manque du monde.</p>
     <div class="row2"><button class="btn" data-a="all">Tous les réguliers</button><button class="btn" data-a="none">Aucun</button></div></section>`;
@@ -856,6 +889,7 @@ function viewRules(){
     'Dans l\'onglet Présences, choisis la <b>date de la partie</b> (par défaut le prochain jeudi). Les joueurs ayant une absence prévue ce soir-là sont décochés et marqués « Absent prévu ». Tu peux les recocher si ça change.',
     '<b>Absences prévues:</b> choisis un joueur, les dates (du… au…) et une note facultative. L\'absence peut couvrir un seul soir ou plusieurs semaines.',
     '<b>Suivi des présences:</b> en bas de l\'onglet Présences, pour chaque joueur, le nombre de parties jouées, d\'absences avisées et d\'absences sans avis, d\'après les parties enregistrées.',
+    '<b>Il manque des réguliers:</b> l\'onglet Présences indique combien, par poste (gardien, défenseur, attaquant), et propose des remplaçants du même poste, de préférence de force proche. Si le poste n\'a pas assez de remplaçants, il propose ceux d\'un autre poste. Touche « Ajouter » pour les cocher.',
     'Seuls les admins voient et modifient les absences; elles sont partagées entre tes appareils.'])+
   card('Modifier à la main',[
     'Touche un joueur dans une équipe: l\'application propose un échange avec un joueur de même position, de l\'autre équipe, d\'une autre ligne ou du banc.',
@@ -1269,6 +1303,7 @@ const A={
     S.teams=null;save();render();
   },
   absToggle(){S.absOpen=!S.absOpen;render();},
+  addSub(el){const p=P(el.dataset.id);if(!p)return;S.present[p.id]=true;S.teams=null;save();render();},
   async absAdd(){
     const n=$('#ap')&&$('#ap').value,from=$('#af').value,to=$('#at').value||from,note=($('#an').value||'').trim();
     if(!n||!from){toast('Choisis un joueur et une date.');return;}
