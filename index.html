@@ -63,7 +63,7 @@ nav b{font-weight:700}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .card h2{font-size:22px}
 .hint{margin:0;color:var(--muted);font-size:14px}
-.viewer nav,.viewer #hrbtn{display:none}
+.viewer nav,.viewer #hrbtn,.masked #hrbtn{display:none}
 .hgame{border-top:1px solid var(--line,#d6dde8);padding:6px 0}
 .hrow{all:unset;display:flex;justify-content:space-between;gap:8px;width:100%;padding:8px 0;cursor:pointer;box-sizing:border-box}
 .hteam{margin:4px 0;font-size:.9rem}
@@ -779,7 +779,7 @@ function viewRules(){
     'Le bouton « Cotes visibles / masquées » cache les cotes à l\'écran, dans le PDF et dans le texte copié.',
     '« Enregistrer en PDF » produit une feuille avec les deux équipes et le banc.'])+
   card('Codes de modification',[
-    'Tout le monde voit les listes. Le <b>code principal</b> modifie tout. Le <b>code d\'une ligue</b> permet de modifier seulement les joueurs de cette ligue.']);
+    'Sans code, on voit les listes de joueurs mais pas les cotes: le service ne les envoie qu\'avec un code admin. Le <b>code principal</b> modifie tout. Le <b>code d\'une ligue</b> permet de modifier seulement les joueurs de cette ligue.']);
 }
 /* ---------- Équipes publiées pour les joueurs ---------- */
 function tagList(p,cap,lab){
@@ -1045,14 +1045,14 @@ function applyServer(d){
   save();
 }
 function syncCheck(){
-  if(!CLOUD||!S.admin)return;
+  if(!CLOUD||!S.admin||S.cloud.masked)return;
   if(rosterSig()===S.cloud.sig)return;
   S.cloud.dirty=true;
   clearTimeout(syncCheck.t);syncCheck.t=setTimeout(push,900);
   setSub();
 }
 async function push(){
-  if(!S.admin||!S.cloud.dirty)return;
+  if(!S.admin||!S.cloud.dirty||S.cloud.masked)return;
   const master=S.role==='master';
   const sig=rosterSig(),leagues=sigLeagues().map(l=>({id:l.id,name:l.name,players:l.players.filter(p=>!p.ex).map(p=>({n:p.n,p:p.p,r:p.r,s:p.s,x:xval(p)}))}));
   if(master&&!leagues.some(l=>l.players.length)){S.cloud.dirty=false;setSub();return;}
@@ -1089,15 +1089,26 @@ async function push(){
   }catch(e){S.cloud.online=false;toast('Pas de connexion. La liste sera publiée au prochain changement.');}
   setSub();
 }
+/* Sans code admin, le service n'envoie pas les cotes (elles valent toutes 5): on les cache et on interdit d'envoyer. */
+function setMask(m){
+  S.cloud.masked=m;
+  try{localStorage.setItem('hockey-cloud-masked',m?'1':'0');}catch(e){}
+  if(m)S.hideR=true;else{try{S.hideR=localStorage.getItem('hockey-hide-r')==='1';}catch(e){S.hideR=false;}}
+  if(typeof document!=='undefined'&&document.body)document.body.classList.toggle('masked',m);
+  if(typeof updHR==='function')updHR();
+}
 async function pull(){
   if(!CLOUD)return;
   try{
     if(S.admin&&S.cloud.dirty)await push();
-    const r=await fetch(API_URL.replace(/\/$/,'')+'/',{cache:'no-store'});
+    const r=await api('GET','/',null,S.pin);
     if(!r.ok)throw 0;
     const d=await r.json();
     if(!Array.isArray(d.leagues)&&!Array.isArray(d.players))throw 0;
     S.cloud.online=true;S.cloud.updated=d.updated||'';
+    const wasMasked=!!S.cloud.masked;
+    setMask(!!d.masked);
+    if(wasMasked&&!d.masked)S.cloud.v=-1; /* les cotes reviennent: on recharge tout, même si la version n'a pas changé */
     if(!Object.keys(S.cloud.lsig||{}).length&&!S.cloud.dirty&&d.v===S.cloud.v)S.cloud.lsig=lMap();
     if(d.v>0&&d.v!==S.cloud.v&&!(S.admin&&S.cloud.dirty)){
       const changed=S.cloud.v>0;
@@ -1120,8 +1131,9 @@ async function pullHist(){
 }
 function initCloud(){
   if(!CLOUD)return;
+  try{if(localStorage.getItem('hockey-cloud-masked')==='1')setMask(true);}catch(e){}
   if(S.viewer){pullPub();if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullPub();});const iv=setInterval(()=>{if(typeof document==='undefined'||!document.hidden)pullPub();},30000);if(iv&&iv.unref)iv.unref();return;}
-  if(S.admin)api('POST','/auth',null,S.pin).then(async r=>{if(r.status===401){lockAdmin();toast('Code refusé.');render();return;}setRole(await r.json());await loadPins();render();}).catch(()=>{});
+  if(S.admin)api('POST','/auth',null,S.pin).then(async r=>{if(r.status===429){toast('Trop d\'essais. Réessaie plus tard.');return;}if(r.status===401){lockAdmin();toast('Code refusé.');render();return;}setRole(await r.json());await loadPins();render();}).catch(()=>{});
   pull();
   if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();});
   const iv=setInterval(()=>{if(typeof document==='undefined'||!document.hidden)pullPub();},45000);if(iv&&iv.unref)iv.unref();
@@ -1375,7 +1387,7 @@ const A={
     const el=$('#pin'),pin=((el&&el.value)||'').trim();
     if(!pin){toast('Entre le code admin.');return;}
     let info;
-    try{const r=await api('POST','/auth',null,pin);if(!r.ok){toast('Code refusé.');return;}info=await r.json();}
+    try{const r=await api('POST','/auth',null,pin);if(r.status===429){toast('Trop d\'essais de code. Réessaie dans 15 minutes.');return;}if(!r.ok){toast('Code refusé.');return;}info=await r.json();}
     catch(e){toast('Impossible de joindre le service. Vérifie ta connexion.');return;}
     S.pin=pin;setRole(info);S.cloud.dirty=false;S.cloud.sig=rosterSig();S.cloud.lsig=lMap();
     try{localStorage.setItem('hockey-pin',pin);}catch(e){}
