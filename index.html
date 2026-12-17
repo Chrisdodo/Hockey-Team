@@ -64,6 +64,11 @@ nav b{font-weight:700}
 .card h2{font-size:22px}
 .hint{margin:0;color:var(--muted);font-size:14px}
 .viewer nav,.viewer #hrbtn{display:none}
+.hgame{border-top:1px solid var(--line,#d6dde8);padding:6px 0}
+.hrow{all:unset;display:flex;justify-content:space-between;gap:8px;width:100%;padding:8px 0;cursor:pointer;box-sizing:border-box}
+.hteam{margin:4px 0;font-size:.9rem}
+.hscore{display:flex;gap:12px;margin:8px 0}.hscore label{flex:1;font-weight:600;font-size:.85rem}.hscore input{width:100%;font-size:1.1rem;padding:8px;box-sizing:border-box}
+.sc{white-space:nowrap}
 .dot{color:var(--accent);font-size:12px;vertical-align:middle}
 .copy{margin:18px 0 6px;text-align:center;color:var(--muted);font-size:13px}
 .msg{margin:0;font-size:14px;color:var(--accent);min-height:0}
@@ -762,6 +767,7 @@ function viewRules(){
     '<b>Lignes de force semblable:</b> les 2 paires et les 2 trios d\'une même équipe sont équilibrés entre eux, pour que la ligne 1 Blanc affronte une ligne 2 Noir égale.',
     'Les gardiens sont aussi de force semblable.',
     '<b>Éviter les mêmes équipes:</b> quand tu enregistres une partie, l\'app retient qui jouait avec qui. Les prochaines équipes évitent de remettre les mêmes joueurs ensemble (les 6 dernières parties comptent, les plus récentes davantage). L\'équilibre reste prioritaire. L\'historique est propre à chaque ligue et partagé entre tous les appareils; seuls l\'admin principal et l\'admin de la ligue peuvent enregistrer une partie ou l\'effacer.',
+    '<b>Historique des parties:</b> sous les équipes, la liste des parties enregistrées (date et équipes, les 30 dernières). L\'admin peut y ajouter, corriger ou enlever le pointage final, ou supprimer une partie. Le pointage est facultatif.',
     'Le bouton « Re-mélanger » donne une autre répartition aussi équilibrée.'])+
   card('Modifier à la main',[
     'Touche un joueur dans une équipe: l\'application propose un échange avec un joueur de même position, de l\'autre équipe, d\'une autre ligne ou du banc.',
@@ -854,9 +860,40 @@ async function pullPub(){
 function applyWant(){
   if(S.want&&S.leagues.some(l=>l.id===S.want)){const id=S.want;S.want=null;if(S.cur!==id){S.cur=id;S.teams=null;S.sel=null;}S.tab='equipes';save();render();}
 }
+async function histPatch(d,body,local,msg){
+  if(CLOUD){
+    if(!canEdit())return;
+    try{const r=await api('PUT','/hist',Object.assign({id:S.cur},body),S.pin);if(!r.ok)throw 0;S.hist=await r.json();saveHist();toast(msg);render();}
+    catch(e){toast('Pas de connexion. Rien n\'a été modifié.');}
+    return;
+  }
+  const h=S.hist[S.cur]||[];
+  if(local){const g=h.find(x=>x.d===d);if(g)local(g);}else S.hist[S.cur]=h.filter(x=>x.d!==d);
+  saveHist();toast(msg);render();
+}
+function nmShow(n){const p=curL().players.find(x=>x.n.toLowerCase()===n);return p?p.n:n.replace(/(^|[\s-])(\S)/g,(m,a,b)=>a+b.toUpperCase());}
+function histCard(){
+  const L=getHist(),ed=!CLOUD||canEdit();
+  const fd=d=>{const x=new Date(d);return x.toLocaleDateString('fr-CA',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+' · '+x.toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'});};
+  let h=`<section class="card"><h2>Historique des parties</h2>`;
+  if(!L.length)return h+`<p class="hint">Aucune partie enregistrée. Touche « Enregistrer cette partie » une fois les équipes arrêtées: elle apparaîtra ici.</p></section>`;
+  h+=`<p class="hint">Touche une partie pour voir les équipes${ed?' et ajouter ou corriger le pointage final':''}.</p>`;
+  L.forEach(g=>{
+    const open=S.histOpen===g.d,sc=g.s?`<b class="sc">Blanc ${g.s[0]} – ${g.s[1]} Noir</b>`:`<span class="hint">sans pointage</span>`;
+    h+=`<div class="hgame"><button class="hrow" data-a="histOpen" data-d="${esc(g.d)}"><span>${esc(fd(g.d))}</span>${sc}</button>`;
+    if(open){
+      h+=['Blanc','Noir'].map((nm,i)=>`<p class="hteam"><b>${nm}</b> (${g.t[i].length}): ${esc(g.t[i].map(nmShow).sort((a,b)=>a.localeCompare(b,'fr')).join(', '))}</p>`).join('');
+      if(ed)h+=`<div class="hscore"><label>Blanc<input id="hs0" type="number" inputmode="numeric" min="0" max="99" value="${g.s?g.s[0]:''}"></label><label>Noir<input id="hs1" type="number" inputmode="numeric" min="0" max="99" value="${g.s?g.s[1]:''}"></label></div>
+        <div class="row2"><button class="btn primary" data-a="histScore" data-d="${esc(g.d)}">Enregistrer le pointage</button>${g.s?`<button class="btn" data-a="histNoScore" data-d="${esc(g.d)}">Enlever le pointage</button>`:'<span></span>'}</div>
+        <button class="btn" data-a="histDel" data-d="${esc(g.d)}">${S.confirmDel1===g.d?'Confirmer: supprimer cette partie':'Supprimer cette partie'}</button>`;
+    }
+    h+=`</div>`;
+  });
+  return h+`</section>`;
+}
 function viewTeams(){
   const pv=CLOUD&&!canEdit()?pubView():'';
-  if(!S.teams)return pv||`<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button>${takeBtn()}</section>`;
+  if(!S.teams)return pv||`<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button>${takeBtn()}</section>${histCard()}`;
   const e=evalSlots(S.teams.slots),diff=Math.abs(e.tot[0]-e.tot[1]);
   const lab=diff<=1?'Très équilibré':diff<=3?'Équilibré':'Écart marqué';
   let h=pv?pv+'<h3 class="grp"><span>Formées sur ton téléphone</span></h3>':'';
@@ -879,7 +916,7 @@ function viewTeams(){
     ${(!CLOUD||canEdit())?`<div class="row2">${S.teams.saved?'<button class="btn" disabled>Partie enregistrée ✓</button>':'<button class="btn" data-a="saveGame">Enregistrer cette partie</button>'}${getHist().length?`<button class="btn" data-a="clearHist">${S.confirmHist?'Confirmer l\'effacement':'Effacer l\'historique'}</button>`:''}</div>`:'<p class="hint">Un administrateur de la ligue enregistre les parties. L\'historique est partagé avec tous les appareils.</p>'}</div>
     <p class="hint">Maximum 10 joueurs et 1 gardien par équipe. Touche un joueur pour voir les échanges possibles avec un joueur de même position.</p>
     <p class="msg" role="status">${esc(S.msg)}</p>${S.fallback?`<textarea readonly rows="8" aria-label="Texte à copier">${esc(S.fallback)}</textarea>`:''}</section>`;
-  h+=pubAdminCard()+teamCard(0)+teamCard(1)+benchCard()+absentCard();
+  h+=pubAdminCard()+teamCard(0)+teamCard(1)+benchCard()+absentCard()+histCard();
   return h;
 }
 
@@ -1078,7 +1115,7 @@ async function pullHist(){
     if(!r.ok)return;
     const h=await r.json();
     if(!h||typeof h!=='object'||Array.isArray(h))return;
-    if(JSON.stringify(h)!==JSON.stringify(S.hist)){S.hist=h;saveHist();if(S.tab==='equipes'&&S.teams)render();}
+    if(JSON.stringify(h)!==JSON.stringify(S.hist)){S.hist=h;saveHist();if(S.tab==='equipes')render();}
   }catch(e){}
 }
 function initCloud(){
@@ -1188,7 +1225,20 @@ const A={
     }
     const h=S.hist[S.cur]||(S.hist[S.cur]=[]);
     h.unshift(g);
-    S.hist[S.cur]=h.slice(0,12);saveHist();S.teams.saved=true;toast('Partie enregistrée.');render();
+    S.hist[S.cur]=h.slice(0,30);saveHist();S.teams.saved=true;toast('Partie enregistrée.');render();
+  },
+  histOpen(el){S.histOpen=S.histOpen===el.dataset.d?null:el.dataset.d;S.confirmDel1=null;render();},
+  async histScore(el){
+    const d=el.dataset.d,a=$('#hs0').value,b=$('#hs1').value;
+    if(a===''||b===''||!(+a>=0&&+a<=99&&+b>=0&&+b<=99)){toast('Entre un pointage pour chaque équipe (0 à 99).');return;}
+    await histPatch(d,{score:{d,s:[+a,+b]}},g=>{g.s=[Math.round(+a),Math.round(+b)];},'Pointage enregistré.');
+  },
+  async histNoScore(el){const d=el.dataset.d;await histPatch(d,{score:{d,s:null}},g=>{delete g.s;},'Pointage enlevé.');},
+  async histDel(el){
+    const d=el.dataset.d;
+    if(S.confirmDel1!==d){S.confirmDel1=d;render();return;}
+    S.confirmDel1=null;S.histOpen=null;
+    await histPatch(d,{del:d},null,'Partie supprimée.');
   },
   async clearHist(){
     if(!S.confirmHist){S.confirmHist=true;render();return;}
