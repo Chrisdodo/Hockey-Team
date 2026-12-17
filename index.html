@@ -64,6 +64,12 @@ nav b{font-weight:700}
 .card h2{font-size:22px}
 .hint{margin:0;color:var(--muted);font-size:14px}
 .viewer nav,.viewer #hrbtn,.masked #hrbtn{display:none}
+.tag.abs{color:#b00020;border-color:#b00020;background:#fdecea}
+.absform{margin-top:10px}.absform select,.absform input[type=text],.fld input,.fld select{width:100%;font-size:1rem;padding:8px;box-sizing:border-box;margin:4px 0 8px}
+.abslist{margin-top:8px}.absrow{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line,#d6dde8);padding:6px 0;font-size:.9rem}
+.btn.xs{width:auto;min-width:36px;padding:4px 10px}
+.hscore label{min-width:0}.hscore input,.fld input[type=date]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;min-height:42px}
+.track{font-size:.85rem}.trh,.trr{display:grid;grid-template-columns:2fr 1fr 1.3fr 1fr;gap:6px;padding:5px 0;border-top:1px solid var(--line,#d6dde8)}.trh{font-weight:700;border-top:0}.trh span+span,.trr span+span{text-align:center}
 .hgame{border-top:1px solid var(--line,#d6dde8);padding:6px 0}
 .hrow{all:unset;display:flex;justify-content:space-between;gap:8px;width:100%;padding:8px 0;cursor:pointer;box-sizing:border-box}
 .hteam{margin:4px 0;font-size:.9rem}
@@ -369,7 +375,7 @@ const SHARE_LINK=true; /* vrai seulement dans la version hébergée à part */
 const API_URL='https://hockey-liste.gpt19ir.workers.dev'; /* adresse du service partagé (Cloudflare Worker); vide = désactivé */
 const CLOUD=!!API_URL;
 const LKEY='hockey-ligues-v1';
-const S={leagues:[{id:'l1',name:'Ma ligue',players:[],present:{}}],cur:'l1',lgName:'',confirmLg:false,tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,group:null,hideR:false,avoid:true,pub:{},pubSig:{},pubSeen:{},confirmPub:false,want:null,hist:{},confirmHist:false,pendingImport:null,admin:false,role:'',own:[],pinsSet:[],pin:'',cloud:{v:0,sig:'',lsig:{},dirty:false,online:null,updated:''},draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
+const S={leagues:[{id:'l1',name:'Ma ligue',players:[],present:{}}],cur:'l1',lgName:'',confirmLg:false,tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,group:null,hideR:false,abs:{},gdate:'',autoOff:{},absOver:{},absOpen:false,avoid:true,pub:{},pubSig:{},pubSeen:{},confirmPub:false,want:null,hist:{},confirmHist:false,pendingImport:null,admin:false,role:'',own:[],pinsSet:[],pin:'',cloud:{v:0,sig:'',lsig:{},dirty:false,online:null,updated:''},draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
 
 const curL=()=>S.leagues.find(l=>l.id===S.cur)||S.leagues[0];
 Object.defineProperty(S,'players',{get(){return curL().players;},set(v){curL().players=v;}});
@@ -399,6 +405,81 @@ const HKEY='hockey-hist-v1';
 function loadHist(){try{S.hist=JSON.parse(localStorage.getItem(HKEY)||'{}')||{};S.avoid=localStorage.getItem('hockey-avoid')!=='0';}catch(e){S.hist={};}}
 function saveHist(){try{localStorage.setItem(HKEY,JSON.stringify(S.hist));}catch(e){}}
 const getHist=()=>S.hist[S.cur]||[];
+/* ---- Absences prévues ---- */
+const AKEY='hockey-abs-v1';
+function loadAbs(){try{S.abs=JSON.parse(localStorage.getItem(AKEY)||'{}')||{};}catch(e){S.abs={};}}
+function saveAbs(){try{localStorage.setItem(AKEY,JSON.stringify(S.abs));}catch(e){}}
+const getAbs=()=>S.abs[S.cur]||[];
+const isoD=d=>d.toLocaleDateString('sv-SE');
+function nextThu(){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+((4-d.getDay()+7)%7));return isoD(d);}
+const fmtD=d=>new Date(d+'T12:00:00').toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'});
+const fmtS=d=>new Date(d+'T12:00:00').toLocaleDateString('fr-CA',{day:'numeric',month:'short'});
+const absOf=(n,date)=>getAbs().find(a=>a.n===String(n).toLowerCase()&&a.from<=date&&date<=a.to);
+const absAllowed=()=>!CLOUD||canEdit();
+/* Décoche les joueurs absents à la date de la partie, et recoche ceux dont l'absence ne s'applique plus. */
+function applyAbs(){
+  if(!absAllowed())return false;
+  const ao=S.autoOff[S.cur]||(S.autoOff[S.cur]={}),ov=S.absOver[S.cur]||(S.absOver[S.cur]={});
+  let ch=false;
+  S.players.forEach(p=>{
+    const a=absOf(p.n,S.gdate);
+    if(a&&!ov[p.id]){if(S.present[p.id]){S.present[p.id]=false;ao[p.id]=1;ch=true;}}
+    else if(!a&&ao[p.id]){delete ao[p.id];S.present[p.id]=true;ch=true;}
+  });
+  if(ch){S.teams=null;save();}
+  return ch;
+}
+async function absPut(body,local,msg){
+  if(CLOUD){
+    if(!canEdit())return;
+    try{const r=await api('PUT','/abs',Object.assign({id:S.cur},body),S.pin);if(!r.ok)throw 0;S.abs=await r.json();saveAbs();applyAbs();toast(msg);render();}
+    catch(e){toast('Pas de connexion. Rien n\'a été modifié.');}
+    return;
+  }
+  const l=getAbs().slice();local(l);S.abs[S.cur]=l;saveAbs();applyAbs();toast(msg);render();
+}
+async function pullAbs(){
+  if(!CLOUD||!S.admin||S.cloud.masked||typeof fetch!=='function')return;
+  try{
+    const r=await api('GET','/abs',null,S.pin);if(!r.ok)return;
+    const a=await r.json();if(!a||typeof a!=='object'||Array.isArray(a))return;
+    if(JSON.stringify(a)!==JSON.stringify(S.abs)){S.abs=a;saveAbs();applyAbs();if(S.tab==='presences'||S.tab==='equipes')render();}
+  }catch(e){}
+}
+function absCard(){
+  if(!absAllowed())return '';
+  const ab=S.players.filter(p=>absOf(p.n,S.gdate)).sort(byName);
+  const today=isoD(new Date());
+  const up=getAbs().filter(a=>a.to>=today).sort((x,y)=>x.from<y.from?-1:x.from>y.from?1:x.n.localeCompare(y.n));
+  const nmOf=n=>{const p=S.players.find(x=>x.n.toLowerCase()===n);return p?p.n:n;};
+  let h=`<section class="card"><h2>Partie du ${esc(fmtD(S.gdate))}</h2>
+    <label class="fld">Date de la partie<input type="date" id="gdate" data-f="gdate" value="${S.gdate}"></label>
+    <p class="hint">${ab.length?`Absents prévus (${ab.length}): ${ab.map(p=>{const a=absOf(p.n,S.gdate);return esc(p.n)+(a.note?' ('+esc(a.note)+')':'');}).join(', ')}. Ils sont décochés ci-dessous.`:'Aucune absence prévue pour cette date.'}</p>
+    <button class="btn" data-a="absToggle">${S.absOpen?'Fermer les absences':'Absences prévues ('+up.length+')'}</button>`;
+  if(S.absOpen){
+    h+=`<div class="absform"><label class="fld">Joueur<select id="ap">${S.players.slice().sort(byName).map(p=>`<option value="${esc(p.n)}">${esc(p.n)}</option>`).join('')}</select></label>
+      <div class="hscore"><label>Du<input type="date" id="af" value="${S.gdate}"></label><label>Au<input type="date" id="at" value="${S.gdate}"></label></div>
+      <label class="fld">Note (facultatif)<input type="text" id="an" maxlength="60" placeholder="voyage, blessure…"></label>
+      <button class="btn primary" data-a="absAdd">Ajouter l'absence</button></div>`;
+    h+=up.length?`<div class="abslist">`+up.map(a=>`<div class="absrow"><span><b>${esc(nmOf(a.n))}</b> · ${a.from===a.to?esc(fmtS(a.from)):esc(fmtS(a.from))+' au '+esc(fmtS(a.to))}${a.note?' · '+esc(a.note):''}</span><button class="btn xs" data-a="absDel" data-k="${esc(encodeURIComponent(JSON.stringify({n:a.n,from:a.from,to:a.to})))}" aria-label="Supprimer">✕</button></div>`).join('')+`</div>`:`<p class="hint">Aucune absence à venir.</p>`;
+  }
+  return h+`</section>`;
+}
+function trackCard(){
+  if(!absAllowed())return '';
+  const G=getHist();
+  if(!G.length)return `<section class="card"><h2>Suivi des présences</h2><p class="hint">Enregistre des parties (onglet Équipes) pour voir ici qui a joué, qui était absent avec avis et qui était absent sans avis.</p></section>`;
+  const rows=S.players.filter(p=>!p.ex).sort(byName).map(p=>{
+    const n=p.n.toLowerCase();let pl=0,an=0;
+    G.forEach(g=>{
+      if(g.t.some(t=>t.includes(n)))pl++;
+      else{const d=isoD(new Date(g.d));if(getAbs().some(a=>a.n===n&&a.from<=d&&d<=a.to))an++;}
+    });
+    return {p,pl,an,no:G.length-pl-an};
+  });
+  return `<section class="card"><h2>Suivi des présences</h2><p class="hint">Sur les ${G.length} dernières parties enregistrées.</p>
+    <div class="track"><div class="trh"><span>Joueur</span><span>Joué</span><span>Absent avisé</span><span>Sans avis</span></div>${rows.map(r=>`<div class="trr"><span>${esc(r.p.n)}</span><span>${r.pl}</span><span>${r.an}</span><span>${r.no}</span></div>`).join('')}</div></section>`;
+}
 const tmOf=(k,i)=>k==='G'?i:k==='A'?(i>>2):(i>>1);
 function teamNames(t){const sl=S.teams.slots,out=[];['G','DG','DD','C','A'].forEach(k=>sl[k].forEach((id,i)=>{if(id&&tmOf(k,i)===t&&P(id))out.push(P(id).n.toLowerCase());}));return out;}
 function deliverFile(blob,fname,type){
@@ -497,8 +578,9 @@ function viewPlayers(){
 
 /* ---------- Vue Présences ---------- */
 function viewPresence(){
+  applyAbs();
   const pr=presentList(),c={};ORDER.forEach(k=>{c[k]=0;});pr.forEach(p=>c[kindOf(p)]++);
-  let h=`<section class="card"><h2>Qui joue ce soir?</h2>
+  let h=absCard()+`<section class="card"><h2>Qui joue ce soir?</h2>
     <div class="chips">${SEGORD.map(k=>`<span class="chip">${PL[k]} <b>${c[k]}</b></span>`).join('')}<span class="chip tot">Présents <b>${pr.length}</b></span></div>
     <p class="hint"><span class="tag sub">Rempl.</span> = remplaçant, placé seulement s'il manque du monde.</p>
     <div class="row2"><button class="btn" data-a="all">Tous les réguliers</button><button class="btn" data-a="none">Aucun</button></div></section>`;
@@ -506,8 +588,9 @@ function viewPresence(){
   ORDER.forEach(k=>{
     const L=S.players.filter(p=>p.p===k).sort(byName);
     if(!L.length)return;
-    h+=`<h3 class="grp"><span>${PL[k]}</span></h3><div class="list">`+L.map(p=>`<label class="prow ${S.present[p.id]?'on':''}${p.s==='S'?' sub':''}"><input type="checkbox" data-a="tog" data-id="${p.id}" ${S.present[p.id]?'checked':''}><span class="chk" aria-hidden="true"></span><span class="nm">${esc(p.n)}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<span class="rt">${p.r}</span></label>`).join('')+'</div>';
+    h+=`<h3 class="grp"><span>${PL[k]}</span></h3><div class="list">`+L.map(p=>`<label class="prow ${S.present[p.id]?'on':''}${p.s==='S'?' sub':''}"><input type="checkbox" data-a="tog" data-id="${p.id}" ${S.present[p.id]?'checked':''}><span class="chk" aria-hidden="true"></span><span class="nm">${esc(p.n)}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}${absAllowed()&&absOf(p.n,S.gdate)?'<span class="tag abs">Absent prévu</span>':''}<span class="rt">${p.r}</span></label>`).join('')+'</div>';
   });
+  h+=trackCard();
   h+=`<div class="sticky"><button class="btn primary big" data-a="form" ${pr.length<2?'disabled':''}>Former les équipes (${pr.length})</button></div>`;
   return h;
 }
@@ -769,6 +852,11 @@ function viewRules(){
     '<b>Éviter les mêmes équipes:</b> quand tu enregistres une partie, l\'app retient qui jouait avec qui. Les prochaines équipes évitent de remettre les mêmes joueurs ensemble (les 6 dernières parties comptent, les plus récentes davantage). L\'équilibre reste prioritaire. L\'historique est propre à chaque ligue et partagé entre tous les appareils; seuls l\'admin principal et l\'admin de la ligue peuvent enregistrer une partie ou l\'effacer.',
     '<b>Historique des parties:</b> sous les équipes, la liste des parties enregistrées (date et équipes, les 30 dernières). L\'admin peut y ajouter, corriger ou enlever le pointage final, ou supprimer une partie. Le pointage est facultatif.',
     'Le bouton « Re-mélanger » donne une autre répartition aussi équilibrée.'])+
+  card('Absences et suivi',[
+    'Dans l\'onglet Présences, choisis la <b>date de la partie</b> (par défaut le prochain jeudi). Les joueurs ayant une absence prévue ce soir-là sont décochés et marqués « Absent prévu ». Tu peux les recocher si ça change.',
+    '<b>Absences prévues:</b> choisis un joueur, les dates (du… au…) et une note facultative. L\'absence peut couvrir un seul soir ou plusieurs semaines.',
+    '<b>Suivi des présences:</b> en bas de l\'onglet Présences, pour chaque joueur, le nombre de parties jouées, d\'absences avisées et d\'absences sans avis, d\'après les parties enregistrées.',
+    'Seuls les admins voient et modifient les absences; elles sont partagées entre tes appareils.'])+
   card('Modifier à la main',[
     'Touche un joueur dans une équipe: l\'application propose un échange avec un joueur de même position, de l\'autre équipe, d\'une autre ligne ou du banc.',
     'Un avertissement s\'affiche si une composition n\'est pas idéale, ou si un régulier est au banc pendant qu\'un remplaçant joue.'])+
@@ -1117,7 +1205,7 @@ async function pull(){
     }else if(d.v===0&&S.admin&&hasReal()){S.cloud.sig='';syncCheck();setSub();}
     else{setSub();}
   }catch(e){S.cloud.online=false;setSub();}
-  pullHist();pullPub();applyWant();
+  pullHist();pullPub();pullAbs();applyWant();
 }
 async function pullHist(){
   if(!CLOUD)return;
@@ -1175,9 +1263,26 @@ const A={
     S.players=S.players.filter(p=>p.id!==id);delete S.present[id];S.editing=null;S.confirmDel=null;S.teams=null;save();render();
   },
   clearEx(){S.players=S.players.filter(p=>!p.ex);S.teams=null;save();render();},
-  all(){S.players.forEach(p=>{S.present[p.id]=p.s!=='S';});S.teams=null;save();render();},
+  all(){
+    const ao=S.autoOff[S.cur]=S.autoOff[S.cur]||{};S.absOver[S.cur]={};
+    S.players.forEach(p=>{const ab=absAllowed()&&absOf(p.n,S.gdate);S.present[p.id]=p.s!=='S'&&!ab;if(ab&&p.s!=='S')ao[p.id]=1;else delete ao[p.id];});
+    S.teams=null;save();render();
+  },
+  absToggle(){S.absOpen=!S.absOpen;render();},
+  async absAdd(){
+    const n=$('#ap')&&$('#ap').value,from=$('#af').value,to=$('#at').value||from,note=($('#an').value||'').trim();
+    if(!n||!from){toast('Choisis un joueur et une date.');return;}
+    if(to<from){toast('La date de fin est avant le début.');return;}
+    const rec={n:n.toLowerCase(),from,to};if(note)rec.note=note.slice(0,60);
+    await absPut({add:rec},l=>{const i=l.findIndex(x=>x.n===rec.n&&x.from===rec.from&&x.to===rec.to);if(i>=0)l.splice(i,1);l.push(rec);},'Absence ajoutée.');
+  },
+  async absDel(el){
+    let rec;try{rec=JSON.parse(decodeURIComponent(el.dataset.k));}catch(e){return;}
+    await absPut({del:rec},l=>{const i=l.findIndex(x=>x.n===rec.n&&x.from===rec.from&&x.to===rec.to);if(i>=0)l.splice(i,1);},'Absence supprimée.');
+  },
   none(){S.present={};S.teams=null;save();render();},
   form(){
+    applyAbs();
     const L=presentList().map(p=>({id:p.id,p:p.p,s:p.s,r:p.r,x:xval(p)}));if(L.length<2)return;
     const role=pickPlayers(L);
     const sel=L.filter(p=>role[p.id]).map(p=>({id:p.id,p:role[p.id],r:p.r}));
@@ -1430,7 +1535,13 @@ main.addEventListener('click',e=>{
 });
 main.addEventListener('change',e=>{
   const el=e.target;
-  if(el.dataset.a==='tog'){S.present[el.dataset.id]=el.checked;S.teams=null;save();render();}
+  if(el.dataset.a==='tog'){
+    const id=el.dataset.id,p=P(id),ao=S.autoOff[S.cur]=S.autoOff[S.cur]||{},ov=S.absOver[S.cur]=S.absOver[S.cur]||{};
+    S.present[id]=el.checked;delete ao[id];
+    if(p&&absAllowed()&&absOf(p.n,S.gdate)){if(el.checked)ov[id]=1;else delete ov[id];}
+    S.teams=null;save();render();
+  }
+  else if(el.dataset.f==='gdate'){if(/^\d{4}-\d{2}-\d{2}$/.test(el.value)){S.gdate=el.value;S.absOver[S.cur]={};applyAbs();render();}}
   else if(el.id==='lgsel'){S.cur=el.value;S.teams=null;S.sel=null;S.editing=null;S.confirmLg=false;S.msg='';try{localStorage.setItem(LKEY,JSON.stringify({leagues:S.leagues,cur:S.cur}));}catch(x){}render();}
   else if(el.id==='avoid'){S.avoid=el.checked;try{localStorage.setItem('hockey-avoid',S.avoid?'1':'0');}catch(x){}}
   else if(el.id==='bkfile'){const fl=el.files&&el.files[0];if(fl){const rd=new FileReader();rd.onload=()=>parseBackup(String(rd.result));rd.readAsText(fl);}}
@@ -1455,7 +1566,7 @@ main.addEventListener('input',e=>{
 main.addEventListener('focusin',e=>{if(e.target.matches('textarea[readonly]'))e.target.select();});
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)setTab(b.dataset.tab);});
 try{S.hideR=localStorage.getItem('hockey-hide-r')==='1';}catch(e){}
-loadHist();
+loadHist();loadAbs();S.gdate=nextThu();
 updHR();
 {const hb=$('#hrbtn');if(hb)hb.addEventListener('click',()=>{S.hideR=!S.hideR;try{localStorage.setItem('hockey-hide-r',S.hideR?'1':'0');}catch(e){}updHR();});}
 render();
