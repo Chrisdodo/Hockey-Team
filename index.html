@@ -63,6 +63,8 @@ nav b{font-weight:700}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .card h2{font-size:22px}
 .hint{margin:0;color:var(--muted);font-size:14px}
+.viewer nav,.viewer #hrbtn{display:none}
+.dot{color:var(--accent);font-size:12px;vertical-align:middle}
 .copy{margin:18px 0 6px;text-align:center;color:var(--muted);font-size:13px}
 .msg{margin:0;font-size:14px;color:var(--accent);min-height:0}
 .msg:empty{display:none}
@@ -362,7 +364,7 @@ const SHARE_LINK=true; /* vrai seulement dans la version hébergée à part */
 const API_URL='https://hockey-liste.gpt19ir.workers.dev'; /* adresse du service partagé (Cloudflare Worker); vide = désactivé */
 const CLOUD=!!API_URL;
 const LKEY='hockey-ligues-v1';
-const S={leagues:[{id:'l1',name:'Ma ligue',players:[],present:{}}],cur:'l1',lgName:'',confirmLg:false,tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,group:null,hideR:false,avoid:true,hist:{},confirmHist:false,pendingImport:null,admin:false,role:'',own:[],pinsSet:[],pin:'',cloud:{v:0,sig:'',lsig:{},dirty:false,online:null,updated:''},draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
+const S={leagues:[{id:'l1',name:'Ma ligue',players:[],present:{}}],cur:'l1',lgName:'',confirmLg:false,tab:'joueurs',editing:null,confirmDel:null,teams:null,sel:null,incoming:null,group:null,hideR:false,avoid:true,pub:{},pubSig:{},pubSeen:{},confirmPub:false,want:null,hist:{},confirmHist:false,pendingImport:null,admin:false,role:'',own:[],pinsSet:[],pin:'',cloud:{v:0,sig:'',lsig:{},dirty:false,online:null,updated:''},draft:{n:'',p:'A',r:5,s:'R',x:false},msg:'',fallback:null};
 
 const curL=()=>S.leagues.find(l=>l.id===S.cur)||S.leagues[0];
 Object.defineProperty(S,'players',{get(){return curL().players;},set(v){curL().players=v;}});
@@ -407,7 +409,11 @@ function updHR(){try{document.body&&document.body.classList.toggle('hr',S.hideR)
 function save(){try{localStorage.setItem(LKEY,JSON.stringify({leagues:S.leagues,cur:S.cur}));}catch(e){}syncCheck();}
 if(!load()){S.players=samples();S.players.forEach(p=>{S.present[p.id]=true;});}
 try{const m=/^#d=([\w-]+)$/.exec(location.hash);if(m&&!CLOUD)S.incoming=decList(m[1]);}catch(e){S.incoming=null;}
+try{const m=/^#l=([\w-]+)$/.exec(location.hash);if(m&&CLOUD)S.want=m[1];}catch(e){}
+try{S.pubSig=JSON.parse(localStorage.getItem('hockey-pub-sig')||'{}')||{};S.pubSeen=JSON.parse(localStorage.getItem('hockey-pub-seen')||'{}')||{};}catch(e){}
 if(CLOUD){try{S.pin=localStorage.getItem('hockey-pin')||'';S.admin=!!S.pin;S.role=S.admin?(localStorage.getItem('hockey-role')||'master'):'';S.own=JSON.parse(localStorage.getItem('hockey-own')||'[]');S.cloud.v=+(localStorage.getItem('hockey-cloud-v')||0);S.cloud.sig=localStorage.getItem('hockey-cloud-sig')||'';try{S.cloud.lsig=JSON.parse(localStorage.getItem('hockey-cloud-lsig')||'{}');}catch(e2){}S.cloud.dirty=S.admin&&S.cloud.sig!==rosterSig()&&hasReal();}catch(e){}}
+S.viewer=!!(CLOUD&&S.want&&!S.admin);S.vid=S.want||''; /* mode joueur: le lien « #l=… » ouvert sans code admin ne montre que les équipes publiées */
+if(S.viewer)S.tab='equipes';
 
 const P=id=>S.players.find(p=>p.id===id);
 const byName=(a,b)=>a.n.localeCompare(b.n,'fr');
@@ -762,17 +768,91 @@ function viewRules(){
     'Un avertissement s\'affiche si une composition n\'est pas idéale, ou si un régulier est au banc pendant qu\'un remplaçant joue.'])+
   card('Ligues, cotes et PDF',[
     'Chaque ligue a sa propre liste et ses présences. Choisis la ligue avant de former les équipes.',
+    '<b>Partager les équipes:</b> dans l\'onglet Équipes, l\'admin touche « Publier les équipes ». Les joueurs qui ouvrent le lien ne voient que les équipes (noms et positions, sans les cotes), rien d\'autre. Après un changement de dernière minute, l\'admin touche « Republier ». Les joueurs voient la mise à jour d\'eux-mêmes, et « Partager le lien » sert à les prévenir dans le groupe de messages.',
     '<b>Sauvegarde:</b> l\'onglet Joueurs permet d\'enregistrer toutes les ligues dans un fichier et de les restaurer.',
     'Le bouton « Cotes visibles / masquées » cache les cotes à l\'écran, dans le PDF et dans le texte copié.',
     '« Enregistrer en PDF » produit une feuille avec les deux équipes et le banc.'])+
   card('Codes de modification',[
     'Tout le monde voit les listes. Le <b>code principal</b> modifie tout. Le <b>code d\'une ligue</b> permet de modifier seulement les joueurs de cette ligue.']);
 }
+/* ---------- Équipes publiées pour les joueurs ---------- */
+function tagList(p,cap,lab){
+  const t=[],D=p.p==='DG'||p.p==='DD';
+  if(p.p==='C'&&cap==='A')t.push('Centre');
+  if(isW(p.p)&&cOK(p))t.push('A/C');
+  if(cap==='A'&&p.p==='AG'&&lab==='AD')t.push('Joue à droite');
+  if(cap==='A'&&p.p==='AD'&&lab==='AG')t.push('Joue à gauche');
+  if((cap==='A'||cap==='C')&&D)t.push('Défenseur');
+  if(cap==='C'&&isW(p.p)&&!cOK(p))t.push('Ailier');
+  if((cap==='DG'||cap==='DD')&&p.p!==cap)t.push(D?'Joue '+(cap==='DG'?'gauche':'droite'):'Attaquant');
+  if(p.s==='S')t.push('Rempl.');
+  return t;
+}
+function pubPayload(){
+  const sl=S.teams.slots;
+  const cell=(id,cap,lab)=>{const p=id&&P(id);return p?{n:p.n,s:p.s==='S'?1:0,g:tagList(p,cap,lab)}:null;};
+  const t=[0,1].map(tm=>({
+    G:cell(sl.G[tm],'G','G'),
+    P:[0,1].map(l=>{const i=2*tm+l;return [cell(sl.DG[i],'DG','DG'),cell(sl.DD[i],'DD','DD')];}),
+    T:[0,1].map(l=>{const j=2*tm+l;return [cell(sl.A[2*j],'A','AG'),cell(sl.C[j],'C','C'),cell(sl.A[2*j+1],'A','AD')];})}));
+  const bn=S.teams.bench.map(P).filter(p=>p&&p.s!=='S').sort(byName).map(p=>p.n);
+  const ab=S.players.filter(p=>p.s!=='S'&&!S.present[p.id]).sort(byName).map(p=>p.n);
+  return {t,bn,ab,l:curL().name};
+}
+const pubSig=()=>JSON.stringify(pubPayload());
+const pid=()=>S.viewer?S.vid:S.cur;
+const hhmm=d=>{const x=new Date(d),same=x.toDateString()===new Date().toDateString();return (same?'':x.toLocaleDateString('fr-CA',{day:'numeric',month:'short'})+' à ')+x.toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'});};
+function savePubSig(){try{localStorage.setItem('hockey-pub-sig',JSON.stringify(S.pubSig));}catch(e){}}
+function navEq(){const d=S.pub[pid()],unseen=CLOUD&&!canEdit()&&d&&S.pubSeen[pid()]!==d.d&&S.tab!=='equipes';return unseen?'Équipes <b class="dot" aria-label="nouveau">●</b>':'Équipes';}
+function pcell(c,cap,lab){
+  const tg=c?c.g.map(x=>`<i class="tg${x==='Rempl.'?' sub':x==='A/C'?' ac':''}">${esc(x)}</i>`).join(''):'';
+  return `<div class="slot${c&&c.s?' sub':''}${c?'':' empty'}"><span class="cap"><span class="cl"><b class="pos ${cap}">${lab}</b>${tg}</span></span><span class="nm2">${c?esc(c.n):'Libre'}</span></div>`;
+}
+function pubView(){
+  const d=S.pub[pid()],nm=esc(S.viewer?((d&&d.l)||'ta ligue'):curL().name);
+  if(!d)return `<section class="card empty"><h2>Équipes de ${nm}</h2><p class="hint">Aucune équipe publiée pour le moment. La page se met à jour d'elle-même quand elles seront prêtes.</p><button class="btn" data-a="pubRefresh">Actualiser</button></section>`;
+  S.pubSeen[pid()]=d.d;try{localStorage.setItem('hockey-pub-seen',JSON.stringify(S.pubSeen));}catch(e){}
+  let h=`<section class="card"><h2>${S.viewer?nm:'Équipes de '+nm}</h2><p class="hint">Publiées ${esc(hhmm(d.d))}. Si elles changent, la page se met à jour d'elle-même.</p><button class="btn" data-a="pubRefresh">Actualiser</button></section>`;
+  d.t.forEach((m,t)=>{
+    const ln=(label,cells)=>`<div class="ln"><div class="lbl"><span>${label}</span></div><div class="cells c${cells.length}">${cells.join('')}</div></div>`;
+    h+=`<section class="team ${t?'b':'w'}"><header><h2>${t?'Noir':'Blanc'}</h2></header><div class="body">`+
+      `<h3 class="sec"><span style="color:inherit">Gardien</span></h3>`+ln('Gardien',[pcell(m.G,'G','G')])+
+      `<h3 class="sec"><span style="color:inherit">Défense</span></h3>`+m.P.map((r,l)=>ln('Paire '+(l+1),[pcell(r[0],'DG','DG'),pcell(r[1],'DD','DD')])).join('')+
+      `<h3 class="sec"><span style="color:inherit">Attaque</span></h3>`+m.T.map((r,l)=>ln('Trio '+(l+1),[pcell(r[0],'A','AG'),pcell(r[1],'C','C'),pcell(r[2],'A','AD')])).join('')+
+      `</div></section>`;
+  });
+  const chips=(title,a)=>a.length?`<section class="card"><h2>${title} (${a.length})</h2><div class="chips">${a.map(n=>`<span class="chip">${esc(n)}</span>`).join('')}</div></section>`:'';
+  return h+chips('Réguliers non placés',d.bn||[])+chips('Réguliers absents',d.ab||[]);
+}
+function pubAdminCard(){
+  if(!CLOUD||!canEdit())return '';
+  const d=S.pub[S.cur],changed=!d||S.pubSig[S.cur]!==pubSig();
+  const st=!d?'Les joueurs ne voient aucune équipe pour le moment.':changed?`Publiées ${hhmm(d.d)}. Tu as changé les équipes depuis: touche Republier.`:`Publiées ${hhmm(d.d)}. Les joueurs voient les équipes à jour.`;
+  return `<section class="card"><h2>Partager aux joueurs</h2><p class="hint">${esc(st)} Les joueurs voient les noms et les positions, sans les cotes.</p>
+    <button class="btn${changed?' primary':''}" data-a="publish">${d?'Republier les équipes':'Publier les équipes'}</button>
+    ${d?`<div class="row2"><button class="btn" data-a="shareLink">Partager le lien</button><button class="btn" data-a="unpublish">${S.confirmPub?'Confirmer le retrait':'Retirer'}</button></div>`:''}</section>`;
+}
+async function pullPub(){
+  if(!CLOUD||typeof fetch!=='function')return;
+  try{
+    const r=await fetch(API_URL.replace(/\/$/,'')+'/teams',{cache:'no-store'});if(!r.ok)return;
+    const d=await r.json();if(!d||typeof d!=='object'||Array.isArray(d))return;
+    const first=!pullPub.done;pullPub.done=true;
+    const prev=S.pub[pid()]&&S.pub[pid()].d,now=d[pid()]&&d[pid()].d;
+    S.pub=d;
+    if(now&&now!==prev&&!first&&!canEdit())toast('Les équipes ont été mises à jour.');
+    if(now!==prev||first){if(S.viewer||S.tab==='equipes')render();else{const b=document.querySelector('nav button[data-tab=equipes]');if(b)b.innerHTML=navEq();}}
+  }catch(e){}
+}
+function applyWant(){
+  if(S.want&&S.leagues.some(l=>l.id===S.want)){const id=S.want;S.want=null;if(S.cur!==id){S.cur=id;S.teams=null;S.sel=null;}S.tab='equipes';save();render();}
+}
 function viewTeams(){
-  if(!S.teams)return `<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button></section>`;
+  const pv=CLOUD&&!canEdit()?pubView():'';
+  if(!S.teams)return pv||`<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button></section>`;
   const e=evalSlots(S.teams.slots),diff=Math.abs(e.tot[0]-e.tot[1]);
   const lab=diff<=1?'Très équilibré':diff<=3?'Équilibré':'Écart marqué';
-  let h='';
+  let h=pv?pv+'<h3 class="grp"><span>Formées sur ton téléphone</span></h3>':'';
   const NOM={G:['gardien','gardiens'],C:['centre','centres'],A:['ailier','ailiers'],DD:['défenseur droit','défenseurs droits'],DG:['défenseur gauche','défenseurs gauches']};
   [['blanche',0],['noire',1]].forEach(([nm,t])=>{
     const miss=SEGORD.map(k=>{const d=IDEAL[k]-e.cnt[t][k];return d>0?`${d} ${NOM[k][d>1?1:0]}`:'';}).filter(Boolean);
@@ -792,7 +872,7 @@ function viewTeams(){
     ${(!CLOUD||canEdit())?`<div class="row2">${S.teams.saved?'<button class="btn" disabled>Partie enregistrée ✓</button>':'<button class="btn" data-a="saveGame">Enregistrer cette partie</button>'}${getHist().length?`<button class="btn" data-a="clearHist">${S.confirmHist?'Confirmer l\'effacement':'Effacer l\'historique'}</button>`:''}</div>`:'<p class="hint">Un administrateur de la ligue enregistre les parties. L\'historique est partagé avec tous les appareils.</p>'}</div>
     <p class="hint">Maximum 10 joueurs et 1 gardien par équipe. Touche un joueur pour voir les échanges possibles avec un joueur de même position.</p>
     <p class="msg" role="status">${esc(S.msg)}</p>${S.fallback?`<textarea readonly rows="8" aria-label="Texte à copier">${esc(S.fallback)}</textarea>`:''}</section>`;
-  h+=teamCard(0)+teamCard(1)+benchCard()+absentCard();
+  h+=pubAdminCard()+teamCard(0)+teamCard(1)+benchCard()+absentCard();
   return h;
 }
 
@@ -811,6 +891,7 @@ function lgCard(){
 }
 function render(){
   const main=$('#main'),top=main.scrollTop;
+  if(S.viewer){document.body.classList.add('viewer');main.innerHTML=pubView()+'<p class="copy">© ChrisD · Application créée par Christian</p>';main.scrollTop=top;setSub();return;}
   main.innerHTML=(S.tab==='regles'?viewRules():lgBar()+(S.tab==='joueurs'?viewPlayers():S.tab==='presences'?viewPresence():viewTeams()))+'<p class="copy">© ChrisD · Application créée par Christian</p>';
   main.scrollTop=top;
   document.querySelectorAll('nav button').forEach(b=>{
@@ -818,12 +899,12 @@ function render(){
     b.setAttribute('aria-current',t===S.tab?'page':'false');
     if(t==='presences')b.innerHTML=`Présences <b>${presentList().length}</b>`;
     if(t==='joueurs')b.textContent='Joueurs';
-    if(t==='equipes')b.textContent='Équipes';
+    if(t==='equipes')b.innerHTML=navEq();
     if(t==='regles')b.textContent='Règles';
   });
   setSub();
 }
-function setTab(t){S.confirmHist=false;S.tab=t;S.confirmLg=false;S.sel=null;S.msg='';S.fallback=null;S.editing=null;S.confirmDel=null;render();$('#main').scrollTop=0;}
+function setTab(t){S.confirmHist=false;S.confirmPub=false;S.tab=t;S.confirmLg=false;S.sel=null;S.msg='';S.fallback=null;S.editing=null;S.confirmDel=null;render();$('#main').scrollTop=0;}
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>{t.style.display='none';},3500);}
 async function copy(text,ok){
   try{await navigator.clipboard.writeText(text);S.msg=ok;S.fallback=null;}
@@ -896,7 +977,7 @@ const lMap=()=>{const m={};S.leagues.forEach(l=>{m[l.id]=lSig(l);});return m;};
 const rosterSig=()=>JSON.stringify(sigLeagues().map(l=>[l.id,l.name,l.players.filter(p=>!p.ex).map(p=>[p.n,p.p,p.r,p.s,+xval(p)])]));
 const hasReal=()=>S.leagues.some(l=>l.players.some(p=>!p.ex));
 const api=(method,path,body,pin)=>fetch(API_URL.replace(/\/$/,'')+path,{method,cache:'no-store',headers:Object.assign({},body?{'Content-Type':'application/json'}:{},pin?{'X-Admin-Pin':pin}:{}),body:body?JSON.stringify(body):undefined});
-function subText(){return curL().name+' · '+S.players.length+' joueurs'+(CLOUD?(S.admin?(S.cloud.dirty?' · à publier':' · publié'):(S.cloud.online===false?' · hors ligne':' · partagée')):'');}
+function subText(){if(S.viewer){const d=S.pub[S.vid];return (d&&d.l)||'';}return curL().name+' · '+S.players.length+' joueurs'+(CLOUD?(S.admin?(S.cloud.dirty?' · à publier':' · publié'):(S.cloud.online===false?' · hors ligne':' · partagée')):'');}
 function setSub(){const e=$('#sub');if(e)e.textContent=subText();}
 function lockAdmin(){S.admin=false;S.role='';S.own=[];S.pinsSet=[];S.pin='';S.cloud.dirty=false;try{localStorage.removeItem('hockey-pin');localStorage.removeItem('hockey-role');localStorage.removeItem('hockey-own');}catch(e){}}
 function setRole(d){S.role=d.role==='league'?'league':'master';S.own=S.role==='league'?(d.leagues||[]):[];S.admin=true;try{localStorage.setItem('hockey-role',S.role);localStorage.setItem('hockey-own',JSON.stringify(S.own));}catch(e){}}
@@ -981,7 +1062,7 @@ async function pull(){
     }else if(d.v===0&&S.admin&&hasReal()){S.cloud.sig='';syncCheck();setSub();}
     else{setSub();}
   }catch(e){S.cloud.online=false;setSub();}
-  pullHist();
+  pullHist();pullPub();applyWant();
 }
 async function pullHist(){
   if(!CLOUD)return;
@@ -995,9 +1076,11 @@ async function pullHist(){
 }
 function initCloud(){
   if(!CLOUD)return;
+  if(S.viewer){pullPub();if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullPub();});const iv=setInterval(()=>{if(typeof document==='undefined'||!document.hidden)pullPub();},30000);if(iv&&iv.unref)iv.unref();return;}
   if(S.admin)api('POST','/auth',null,S.pin).then(async r=>{if(r.status===401){lockAdmin();toast('Code refusé.');render();return;}setRole(await r.json());await loadPins();render();}).catch(()=>{});
   pull();
   if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();});
+  const iv=setInterval(()=>{if(typeof document==='undefined'||!document.hidden)pullPub();},45000);if(iv&&iv.unref)iv.unref();
 }
 function cloudCard(){
   const when=S.cloud.updated?` Mise à jour le ${new Date(S.cloud.updated).toLocaleString('fr-CA',{dateStyle:'medium',timeStyle:'short'})}.`:'';
@@ -1047,6 +1130,28 @@ const A={
     const t=buildTeams(sel,games);t.bench=L.filter(p=>!role[p.id]).map(p=>p.id);
     S.teams=t;S.sel=null;S.msg='';S.fallback=null;S.tab='equipes';render();$('#main').scrollTop=0;
   },
+  async publish(){
+    if(!CLOUD||!canEdit()||!S.teams)return;
+    try{
+      const pl=pubPayload(),r=await api('PUT','/teams',{id:S.cur,pub:pl},S.pin);
+      if(!r.ok)throw 0;
+      S.pub=await r.json();S.pubSig[S.cur]=JSON.stringify(pl);savePubSig();S.confirmPub=false;
+      toast('Équipes publiées pour les joueurs.');render();
+    }catch(e){toast('Pas de connexion. Les équipes ne sont pas publiées.');}
+  },
+  async unpublish(){
+    if(!CLOUD||!canEdit())return;
+    if(!S.confirmPub){S.confirmPub=true;render();return;}
+    S.confirmPub=false;
+    try{const r=await api('PUT','/teams',{id:S.cur,clear:true},S.pin);if(!r.ok)throw 0;S.pub=await r.json();delete S.pubSig[S.cur];savePubSig();toast('Équipes retirées.');render();}
+    catch(e){toast('Pas de connexion. Les équipes sont toujours publiées.');render();}
+  },
+  shareLink(){
+    const url=location.href.split('#')[0]+'#l='+encodeURIComponent(S.cur),text='Équipes à jour: '+curL().name;
+    if(navigator.share){navigator.share({title:text,text,url}).catch(()=>{});return;}
+    copy(text+'\n'+url,'Lien copié. Colle-le dans ton groupe de messages.');
+  },
+  pubRefresh(){pullPub().then(()=>{toast('Actualisé.');render();});},
   async saveGame(){
     if(!S.teams||S.teams.saved)return;
     const g={d:new Date().toISOString(),t:[teamNames(0),teamNames(1)]};
