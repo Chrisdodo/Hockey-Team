@@ -64,6 +64,7 @@ nav b{font-weight:700}
 .card h2{font-size:22px}
 .hint{margin:0;color:var(--muted);font-size:14px}
 .viewer nav,.viewer #hrbtn,.masked #hrbtn{display:none}
+.okcard{border-left:5px solid #1a7f37}.okcard h2{color:#1a7f37}.okl{color:#1a7f37}
 .tag.abs{color:#b00020;border-color:#b00020;background:#fdecea}
 .absform{margin-top:10px}.absform select,.absform input[type=text],.fld input,.fld select{width:100%;font-size:1rem;padding:8px;box-sizing:border-box;margin:4px 0 8px}
 .abslist{margin-top:8px}.absrow{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line,#d6dde8);padding:6px 0;font-size:.9rem}
@@ -472,30 +473,52 @@ function missCard(){
   const miss=S.players.filter(p=>p.s!=='S'&&!S.present[p.id]);
   if(!miss.length)return '';
   const NM={G:['gardien','gardiens'],D:['défenseur','défenseurs'],F:['attaquant','attaquants']};
-  const subs=S.players.filter(p=>p.s==='S'&&!S.present[p.id]);
+  const GR=['G','D','F'];
+  const subsOut=S.players.filter(p=>p.s==='S'&&!S.present[p.id]);
+  const subsIn=S.players.filter(p=>p.s==='S'&&S.present[p.id]);
   const tag=p=>absAllowed()&&absOf(p.n,S.gdate)?' (absent prévu)':'';
-  let h=`<section class="card"><h2>Il manque ${miss.length} régulier${miss.length>1?'s':''}</h2>`;
-  const used=new Set(),G={};
-  ['G','D','F'].forEach(g=>{
+  const G={};
+  GR.forEach(g=>{
     const m=miss.filter(p=>gOf(p)===g);if(!m.length)return;
     const avg=m.reduce((a,p)=>a+p.r,0)/m.length;
-    G[g]={m,avg,near:(a,b)=>Math.abs(a.r-avg)-Math.abs(b.r-avg)||byName(a,b),prop:[],alt:[]};
-    G[g].T=Math.min(3*m.length,6);
-    G[g].prop=subs.filter(p=>gOf(p)===g).sort(G[g].near).slice(0,G[g].T);
-    G[g].prop.forEach(p=>used.add(p.id));
+    G[g]={m,near:(a,b)=>Math.abs(a.r-avg)-Math.abs(b.r-avg)||byName(a,b),pairs:[],open:m.slice(),prop:[],alt:[]};
   });
+  /* 1) remplaçants déjà cochés, du même poste */
+  const usedIn=new Set();
   Object.keys(G).forEach(g=>{
     const x=G[g];
-    if(x.prop.length<x.m.length&&g!=='G')x.alt=subs.filter(p=>gOf(p)!=='G'&&gOf(p)!==g&&!used.has(p.id)).sort(x.near).slice(0,x.T-x.prop.length);
+    subsIn.filter(p=>gOf(p)===g).sort(x.near).forEach(sb=>{if(x.open.length){x.pairs.push([x.open.shift(),sb,false]);usedIn.add(sb.id);}});
+  });
+  /* 2) remplaçants cochés d'un autre poste (pas au but) pour les trous restants */
+  Object.keys(G).forEach(g=>{
+    const x=G[g];if(g==='G')return;
+    subsIn.filter(p=>!usedIn.has(p.id)&&gOf(p)!=='G').sort(x.near).forEach(sb=>{if(x.open.length){x.pairs.push([x.open.shift(),sb,true]);usedIn.add(sb.id);}});
+  });
+  const left=Object.keys(G).reduce((a,g)=>a+G[g].open.length,0),done=Object.keys(G).reduce((a,g)=>a+G[g].pairs.length,0);
+  /* 3) propositions pour ce qui reste */
+  const used=new Set();
+  Object.keys(G).forEach(g=>{
+    const x=G[g];if(!x.open.length)return;
+    x.T=Math.min(3*x.open.length,6);
+    x.prop=subsOut.filter(p=>gOf(p)===g).sort(x.near).slice(0,x.T);
+    x.prop.forEach(p=>used.add(p.id));
+  });
+  Object.keys(G).forEach(g=>{
+    const x=G[g];if(!x.open.length)return;
+    if(x.prop.length<x.open.length&&g!=='G')x.alt=subsOut.filter(p=>gOf(p)!=='G'&&gOf(p)!==g&&!used.has(p.id)).sort(x.near).slice(0,x.T-x.prop.length);
     x.alt.forEach(p=>used.add(p.id));
   });
-  ['G','D','F'].forEach(g=>{
-    const x=G[g];if(!x)return;const m=x.m,prop=x.prop,alt=x.alt;
-    h+=`<p class="hint"><b>${m.length} ${NM[g][m.length>1?1:0]}</b>: ${m.map(p=>esc(p.n)+tag(p)).join(', ')}.</p>`;
-    if(!prop.length&&!alt.length)h+=`<p class="hint">Aucun remplaçant disponible${g==='G'?' au but':''}.</p>`;
-    prop.forEach(p=>{h+=`<div class="absrow"><span><b>${esc(p.n)}</b> <span class="tag sub">Rempl.</span> ${SL[p.p]||p.p}</span><button class="btn xs" data-a="addSub" data-id="${p.id}">Ajouter</button></div>`;});
-    if(prop.length<m.length&&prop.length)h+=`<p class="hint">Seulement ${prop.length} remplaçant${prop.length>1?'s':''} de ce poste.</p>`;
-    alt.forEach(p=>{h+=`<div class="absrow"><span><b>${esc(p.n)}</b> <span class="tag sub">Rempl.</span> ${SL[p.p]||p.p} <i class="hint">(autre poste)</i></span><button class="btn xs" data-a="addSub" data-id="${p.id}">Ajouter</button></div>`;});
+  let h=left===0?`<section class="card okcard"><h2>✓ Équipes complètes</h2><p class="hint">${done>1?'Les '+done+' réguliers manquants sont tous remplacés.':'Le régulier manquant est remplacé.'}</p>`
+    :`<section class="card"><h2>Il manque ${left} régulier${left>1?'s':''}</h2>${done?`<p class="hint">${done} déjà remplacé${done>1?'s':''}.</p>`:''}`;
+  GR.forEach(g=>{
+    const x=G[g];if(!x)return;
+    x.pairs.forEach(([mp,sp,oth])=>{h+=`<p class="hint okl">✓ <b>${esc(mp.n)}</b>${tag(mp)} remplacé par <b>${esc(sp.n)}</b>${oth?' <i>(autre poste)</i>':''}</p>`;});
+    if(!x.open.length)return;
+    h+=`<p class="hint"><b>${x.open.length} ${NM[g][x.open.length>1?1:0]}</b> à remplacer: ${x.open.map(p=>esc(p.n)+tag(p)).join(', ')}.</p>`;
+    if(!x.prop.length&&!x.alt.length)h+=`<p class="hint">Aucun remplaçant disponible${g==='G'?' au but':''}.</p>`;
+    x.prop.forEach(p=>{h+=`<div class="absrow"><span><b>${esc(p.n)}</b> <span class="tag sub">Rempl.</span> ${SL[p.p]||p.p}</span><button class="btn xs" data-a="addSub" data-id="${p.id}">Ajouter</button></div>`;});
+    if(x.prop.length<x.open.length&&x.prop.length)h+=`<p class="hint">Seulement ${x.prop.length} remplaçant${x.prop.length>1?'s':''} de ce poste.</p>`;
+    x.alt.forEach(p=>{h+=`<div class="absrow"><span><b>${esc(p.n)}</b> <span class="tag sub">Rempl.</span> ${SL[p.p]||p.p} <i class="hint">(autre poste)</i></span><button class="btn xs" data-a="addSub" data-id="${p.id}">Ajouter</button></div>`;});
   });
   return h+`</section>`;
 }
@@ -890,7 +913,7 @@ function viewRules(){
     'Dans l\'onglet Présences, choisis la <b>date de la partie</b> (par défaut le prochain jeudi). Les joueurs ayant une absence prévue ce soir-là sont décochés et marqués « Absent prévu ». Tu peux les recocher si ça change.',
     '<b>Absences prévues:</b> choisis un joueur, les dates (du… au…) et une note facultative. L\'absence peut couvrir un seul soir ou plusieurs semaines.',
     '<b>Suivi des présences:</b> en bas de l\'onglet Présences, pour chaque joueur, le nombre de parties jouées, d\'absences avisées et d\'absences sans avis, d\'après les parties enregistrées.',
-    '<b>Il manque des réguliers:</b> l\'onglet Présences indique combien, par poste (gardien, défenseur, attaquant), et propose des remplaçants du même poste, de préférence de force proche: plusieurs choix par régulier manquant (jusqu\'à 3 par absent, 6 par poste). Si le poste n\'a pas assez de remplaçants, il propose ceux d\'un autre poste. Touche « Ajouter » pour les cocher.',
+    '<b>Il manque des réguliers:</b> l\'onglet Présences indique combien, par poste (gardien, défenseur, attaquant), et propose des remplaçants du même poste, de préférence de force proche: plusieurs choix par régulier manquant (jusqu\'à 3 par absent, 6 par poste). Si le poste n\'a pas assez de remplaçants, il propose ceux d\'un autre poste. Touche « Ajouter » pour les cocher: la carte indique alors qui remplace qui, et devient « Équipes complètes » quand tous les trous sont comblés.',
     'Seuls les admins voient et modifient les absences; elles sont partagées entre tes appareils.'])+
   card('Modifier à la main',[
     'Touche un joueur dans une équipe: l\'application propose un échange avec un joueur de même position, de l\'autre équipe, d\'une autre ligne ou du banc.',
