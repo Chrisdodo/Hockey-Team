@@ -264,7 +264,14 @@ function buildTeams(list,hist){
   const A=[];for(let j=0;j<4;j++){A[2*j]=S.AG[j];A[2*j+1]=S.AD[j];}
   return {slots:{G:S.G,DG:S.DG,DD:S.DD,C:S.C,A},bench:[]};
 }
+/* Un régulier disponible joue toujours avant un remplaçant. L'exception du centre remplaçant naturel
+   n'est gardée que si elle ne laisse aucun régulier au banc pendant qu'un remplaçant joue. */
 function pickPlayers(list){
+  const bad=r=>list.some(p=>p.s!=='S'&&p.p!=='G'&&!r[p.id])&&list.some(p=>p.s==='S'&&p.p!=='G'&&r[p.id]);
+  const r=pickCore(list,true);
+  return bad(r)?pickCore(list,false):r;
+}
+function pickCore(list,subCFirst){
   /* Principe: tous les réguliers sont placés avant le moindre remplaçant, peu importe la position à combler.
      Chacun joue d'abord à sa position; un joueur en trop comble ensuite un trou ailleurs.
      Seule exception, au centre: un vrai centre remplaçant passe avant un régulier qui n'est pas un centre de nature (A/C). */
@@ -279,8 +286,9 @@ function pickPlayers(list){
   const cnt=(...ks)=>Object.values(role).filter(v=>ks.includes(v)).length;
   shuffle(by.G).sort((x,y)=>tier(x)-tier(y)).slice(0,2).forEach(p=>{role[p.id]='G';});
   /* Centres: les vrais centres d'abord (réguliers, puis remplaçants), puis les ailiers A/C (réguliers, puis remplaçants).
-     Un centre remplaçant de position naturelle passe donc avant un régulier qui n'est pas un centre de nature. */
-  shuffle(by.C.concat(WG.filter(cF))).sort((x,y)=>(x.p==='C'?0:1)-(y.p==='C'?0:1)||tier(x)-tier(y)).slice(0,4).forEach(p=>{role[p.id]='C';});
+     Un centre remplaçant de position naturelle passe donc avant un régulier qui n'est pas un centre de nature,
+     sauf si cela laisserait un régulier au banc pendant qu'un remplaçant joue (voir pickPlayers). */
+  shuffle(by.C.concat(WG.filter(cF))).sort((x,y)=>subCFirst?((x.p==='C'?0:1)-(y.p==='C'?0:1)||tier(x)-tier(y)):(tier(x)-tier(y)||(x.p==='C'?0:1)-(y.p==='C'?0:1))).slice(0,4).forEach(p=>{role[p.id]='C';});
   const D=by.DG.concat(by.DD),F=[...by.C,...WG];
   [0,1].forEach(tr=>{
     const dT=shuffle(D.filter(p=>tier(p)===tr));
@@ -732,7 +740,7 @@ function viewRules(){
     '<b>Les réguliers passent toujours avant les remplaçants</b>, peu importe la position à combler.',
     'Un remplaçant sert seulement à boucher un trou qui reste après avoir placé tous les réguliers présents.',
     '<b>Tous les réguliers:</b> le bouton de l\'onglet Présences coche seulement les réguliers. Les remplaçants se cochent un à un.',
-    '<b>Au centre:</b> les vrais centres passent d\'abord (réguliers, puis remplaçants), puis les ailiers qui peuvent jouer centre (A/C). Un centre remplaçant, dont c\'est la position naturelle, passe donc avant un régulier qui n\'est pas un centre de nature.',
+    '<b>Au centre:</b> les vrais centres passent d\'abord (réguliers, puis remplaçants), puis les ailiers qui peuvent jouer centre (A/C). Un centre remplaçant, dont c\'est la position naturelle, passe donc avant un régulier qui n\'est pas un centre de nature, mais seulement si tous les réguliers disponibles jouent quand même: un régulier n\'est jamais laissé au banc pendant qu\'un remplaçant joue.',
     'Gardien: un seul par équipe, un régulier avant un remplaçant. Impossible d\'avoir 2 gardiens d\'un côté et aucun de l\'autre.'])+
   card('Positions flexibles',[
     '<b>Centre:</b> peut aussi jouer ailier. <b>Ailier A/C:</b> peut aussi jouer centre.',
