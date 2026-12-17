@@ -480,12 +480,13 @@ function missCard(){
     const m=miss.filter(p=>gOf(p)===g);if(!m.length)return;
     const avg=m.reduce((a,p)=>a+p.r,0)/m.length;
     G[g]={m,avg,near:(a,b)=>Math.abs(a.r-avg)-Math.abs(b.r-avg)||byName(a,b),prop:[],alt:[]};
-    G[g].prop=subs.filter(p=>gOf(p)===g).sort(G[g].near).slice(0,m.length);
+    G[g].T=Math.min(3*m.length,6);
+    G[g].prop=subs.filter(p=>gOf(p)===g).sort(G[g].near).slice(0,G[g].T);
     G[g].prop.forEach(p=>used.add(p.id));
   });
   Object.keys(G).forEach(g=>{
     const x=G[g];
-    if(x.prop.length<x.m.length&&g!=='G')x.alt=subs.filter(p=>gOf(p)!=='G'&&gOf(p)!==g&&!used.has(p.id)).sort(x.near).slice(0,x.m.length-x.prop.length);
+    if(x.prop.length<x.m.length&&g!=='G')x.alt=subs.filter(p=>gOf(p)!=='G'&&gOf(p)!==g&&!used.has(p.id)).sort(x.near).slice(0,x.T-x.prop.length);
     x.alt.forEach(p=>used.add(p.id));
   });
   ['G','D','F'].forEach(g=>{
@@ -889,7 +890,7 @@ function viewRules(){
     'Dans l\'onglet Présences, choisis la <b>date de la partie</b> (par défaut le prochain jeudi). Les joueurs ayant une absence prévue ce soir-là sont décochés et marqués « Absent prévu ». Tu peux les recocher si ça change.',
     '<b>Absences prévues:</b> choisis un joueur, les dates (du… au…) et une note facultative. L\'absence peut couvrir un seul soir ou plusieurs semaines.',
     '<b>Suivi des présences:</b> en bas de l\'onglet Présences, pour chaque joueur, le nombre de parties jouées, d\'absences avisées et d\'absences sans avis, d\'après les parties enregistrées.',
-    '<b>Il manque des réguliers:</b> l\'onglet Présences indique combien, par poste (gardien, défenseur, attaquant), et propose des remplaçants du même poste, de préférence de force proche. Si le poste n\'a pas assez de remplaçants, il propose ceux d\'un autre poste. Touche « Ajouter » pour les cocher.',
+    '<b>Il manque des réguliers:</b> l\'onglet Présences indique combien, par poste (gardien, défenseur, attaquant), et propose des remplaçants du même poste, de préférence de force proche: plusieurs choix par régulier manquant (jusqu\'à 3 par absent, 6 par poste). Si le poste n\'a pas assez de remplaçants, il propose ceux d\'un autre poste. Touche « Ajouter » pour les cocher.',
     'Seuls les admins voient et modifient les absences; elles sont partagées entre tes appareils.'])+
   card('Modifier à la main',[
     'Touche un joueur dans une équipe: l\'application propose un échange avec un joueur de même position, de l\'autre équipe, d\'une autre ligne ou du banc.',
