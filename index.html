@@ -797,7 +797,8 @@ function pubPayload(){
     T:[0,1].map(l=>{const j=2*tm+l;return [cell(sl.A[2*j],'A','AG'),cell(sl.C[j],'C','C'),cell(sl.A[2*j+1],'A','AD')];})}));
   const bn=S.teams.bench.map(P).filter(p=>p&&p.s!=='S').sort(byName).map(p=>p.n);
   const ab=S.players.filter(p=>p.s!=='S'&&!S.present[p.id]).sort(byName).map(p=>p.n);
-  return {t,bn,ab,l:curL().name};
+  const nm=id=>{const p=id&&P(id);return p?p.n:null;},r={G:sl.G.map(nm),DG:sl.DG.map(nm),DD:sl.DD.map(nm),C:sl.C.map(nm),A:sl.A.map(nm),B:S.teams.bench.map(nm).filter(Boolean)};
+  return {t,bn,ab,l:curL().name,r};
 }
 const pubSig=()=>JSON.stringify(pubPayload());
 const pid=()=>S.viewer?S.vid:S.cur;
@@ -824,12 +825,18 @@ function pubView(){
   const chips=(title,a)=>a.length?`<section class="card"><h2>${title} (${a.length})</h2><div class="chips">${a.map(n=>`<span class="chip">${esc(n)}</span>`).join('')}</div></section>`:'';
   return h+chips('Réguliers non placés',d.bn||[])+chips('Réguliers absents',d.ab||[]);
 }
+function takeBtn(){
+  const d=CLOUD&&canEdit()&&S.pub[S.cur];
+  if(!d||!d.r)return '';
+  return `<button class="btn" data-a="takePub">${S.confirmTake?'Confirmer: remplacer mes équipes':'Reprendre les équipes publiées'}</button>`;
+}
 function pubAdminCard(){
   if(!CLOUD||!canEdit())return '';
   const d=S.pub[S.cur],changed=!d||S.pubSig[S.cur]!==pubSig();
   const st=!d?'Les joueurs ne voient aucune équipe pour le moment.':changed?`Publiées ${hhmm(d.d)}. Tu as changé les équipes depuis: touche Republier.`:`Publiées ${hhmm(d.d)}. Les joueurs voient les équipes à jour.`;
   return `<section class="card"><h2>Partager aux joueurs</h2><p class="hint">${esc(st)} Les joueurs voient les noms et les positions, sans les cotes.</p>
     <button class="btn${changed?' primary':''}" data-a="publish">${d?'Republier les équipes':'Publier les équipes'}</button>
+    ${changed?takeBtn():''}
     ${d?`<div class="row2"><button class="btn" data-a="shareLink">Partager le lien</button><button class="btn" data-a="unpublish">${S.confirmPub?'Confirmer le retrait':'Retirer'}</button></div>`:''}</section>`;
 }
 async function pullPub(){
@@ -849,7 +856,7 @@ function applyWant(){
 }
 function viewTeams(){
   const pv=CLOUD&&!canEdit()?pubView():'';
-  if(!S.teams)return pv||`<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button></section>`;
+  if(!S.teams)return pv||`<section class="card empty"><h2>Pas encore d'équipes</h2><p class="hint">Choisis les joueurs présents, puis forme les équipes.</p><button class="btn primary" data-a="goPres">Aller aux présences</button>${takeBtn()}</section>`;
   const e=evalSlots(S.teams.slots),diff=Math.abs(e.tot[0]-e.tot[1]);
   const lab=diff<=1?'Très équilibré':diff<=3?'Équilibré':'Écart marqué';
   let h=pv?pv+'<h3 class="grp"><span>Formées sur ton téléphone</span></h3>':'';
@@ -1138,6 +1145,21 @@ const A={
       S.pub=await r.json();S.pubSig[S.cur]=JSON.stringify(pl);savePubSig();S.confirmPub=false;
       toast('Équipes publiées pour les joueurs.');render();
     }catch(e){toast('Pas de connexion. Les équipes ne sont pas publiées.');}
+  },
+  takePub(){
+    const d=S.pub[S.cur],r=d&&d.r;if(!CLOUD||!canEdit()||!r)return;
+    if(S.teams&&!S.confirmTake){S.confirmTake=true;render();return;}
+    S.confirmTake=false;
+    const LEN={G:2,DG:4,DD:4,C:4,A:8},byN={};S.players.forEach(p=>{byN[p.n.toLowerCase()]=p.id;});
+    const id=n=>n?byN[String(n).toLowerCase()]:null;
+    const ok=Object.keys(LEN).every(k=>Array.isArray(r[k])&&r[k].length===LEN[k]&&r[k].every(n=>!n||id(n)))&&Array.isArray(r.B)&&r.B.every(n=>id(n));
+    if(!ok){toast('La liste des joueurs a changé depuis la publication. Forme de nouvelles équipes.');render();return;}
+    const M=k=>r[k].map(n=>n?id(n):null);
+    [].concat(r.G,r.DG,r.DD,r.C,r.A,r.B).forEach(n=>{if(n)S.present[id(n)]=true;});
+    S.teams={slots:{G:M('G'),DG:M('DG'),DD:M('DD'),C:M('C'),A:M('A')},bench:r.B.map(id)};
+    S.sel=null;S.msg='';S.fallback=null;S.tab='equipes';
+    S.pubSig[S.cur]=JSON.stringify(pubPayload());savePubSig();save();
+    toast('Équipes publiées reprises. Tu peux les modifier.');render();
   },
   async unpublish(){
     if(!CLOUD||!canEdit())return;
