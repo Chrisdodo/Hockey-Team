@@ -78,6 +78,7 @@ textarea{resize:vertical}
 input[type=range]{width:100%;accent-color:var(--accent);height:34px;margin:0}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg.two{grid-template-columns:repeat(2,1fr)}
+.seg.seven{grid-template-columns:repeat(4,1fr)}.seg.seven button{font-size:14px;padding:11px 2px}
 .seg button{background:var(--bg);border:0;padding:11px 4px;min-height:46px;cursor:pointer;font-weight:600}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
 
@@ -94,7 +95,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:34px;margin:0}
 .nm{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
 .rt{font-family:var(--f-display);font-weight:700;font-size:24px;font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
 .pill{font-family:var(--f-display);font-weight:700;font-size:15px;border-radius:6px;padding:1px 8px;border:1.5px solid currentColor}
-.pill.G{color:var(--kg)}.pill.DG,.pill.DD{color:var(--kd)}.pill.C{color:var(--kc)}.pill.A{color:var(--ka)}
+.pill.G{color:var(--kg)}.pill.DG,.pill.DD{color:var(--kd)}.pill.C{color:var(--kc)}.pill.A,.pill.AG,.pill.AD{color:var(--ka)}
 .editor{border:2px solid var(--accent);border-radius:12px;padding:12px;background:var(--surface);display:flex;flex-direction:column;gap:12px}
 
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -209,7 +210,10 @@ div.row{cursor:default}
 /*BAL*/
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function buildTeams(list,hist){
-  const ORD=['G','DG','DD','C','A'],CAP={G:2,DG:4,DD:4,C:4,A:8};
+  const ORD=['G','DG','DD','C','AG','AD'],CAP={G:2,DG:4,DD:4,C:4,AG:4,AD:4};
+  /* Un ailier sans côté (ancien format « A ») est réparti également entre gauche et droite */
+  let nl=list.filter(p=>p.p==='AG').length,nr=list.filter(p=>p.p==='AD').length;
+  list=list.map(p=>{if(p.p!=='A')return p;const sd=nl<=nr?'AG':'AD';if(sd==='AG')nl++;else nr++;return Object.assign({},p,{p:sd});});
   const R={};list.forEach(p=>{R[p.id]=p.r;});
   const by={};ORD.forEach(k=>{by[k]=list.filter(p=>p.p===k).map(p=>p.id);});
   const v=id=>id?R[id]:0;
@@ -219,11 +223,11 @@ function buildTeams(list,hist){
     hist.slice(0,6).forEach((g,gi)=>g.forEach(team=>{const ix=team.filter(id=>IX[id]!==undefined).map(id=>IX[id]);
       for(let i=0;i<ix.length;i++)for(let j=i+1;j<ix.length;j++){W[ix[i]*NN+ix[j]]+=wts[gi];W[ix[j]*NN+ix[i]]+=wts[gi];useH=true;}}));}
   const LAMBDA=0.06;
-  const tOf=(k,i)=>k==='G'?i:k==='A'?(i>>2):(i>>1);
+  const tOf=(k,i)=>k==='G'?i:(i>>1);
   const vr=a=>{const m=(a[0]+a[1]+a[2]+a[3])/4;return a.reduce((x,y)=>x+(y-m)*(y-m),0);};
   const cost=S=>{
     const P=[0,1,2,3].map(i=>v(S.DG[i])+v(S.DD[i]));
-    const T=[0,1,2,3].map(j=>v(S.C[j])+v(S.A[2*j])+v(S.A[2*j+1]));
+    const T=[0,1,2,3].map(j=>v(S.C[j])+v(S.AG[j])+v(S.AD[j]));
     const tot=[0,0],n=[0,0],mem=useH?[[],[]]:null;
     ORD.forEach(k=>S[k].forEach((id,i)=>{if(id){const t=tOf(k,i);tot[t]+=R[id];if(k!=='G')n[t]++;if(useH)mem[t].push(IX[id]);}}));
     let rep=0;
@@ -253,27 +257,31 @@ function buildTeams(list,hist){
   for(let t=0;t<2;t++){
     const p0=v(S.DG[2*t])+v(S.DD[2*t]),p1=v(S.DG[2*t+1])+v(S.DD[2*t+1]);
     if(p1>p0){['DG','DD'].forEach(k=>{[S[k][2*t],S[k][2*t+1]]=[S[k][2*t+1],S[k][2*t]];});}
-    const t0=v(S.C[2*t])+v(S.A[4*t])+v(S.A[4*t+1]),t1=v(S.C[2*t+1])+v(S.A[4*t+2])+v(S.A[4*t+3]);
-    if(t1>t0){
-      [S.C[2*t],S.C[2*t+1]]=[S.C[2*t+1],S.C[2*t]];
-      for(let q=0;q<2;q++)[S.A[4*t+q],S.A[4*t+2+q]]=[S.A[4*t+2+q],S.A[4*t+q]];
-    }
+    const t0=v(S.C[2*t])+v(S.AG[2*t])+v(S.AD[2*t]),t1=v(S.C[2*t+1])+v(S.AG[2*t+1])+v(S.AD[2*t+1]);
+    if(t1>t0){['C','AG','AD'].forEach(k=>{[S[k][2*t],S[k][2*t+1]]=[S[k][2*t+1],S[k][2*t]];});}
   }
-  return {slots:S,bench:[]};
+  /* Cases d'ailiers: A[2*j] = gauche, A[2*j+1] = droite pour le trio j */
+  const A=[];for(let j=0;j<4;j++){A[2*j]=S.AG[j];A[2*j+1]=S.AD[j];}
+  return {slots:{G:S.G,DG:S.DG,DD:S.DD,C:S.C,A},bench:[]};
 }
 function pickPlayers(list){
   /* Principe: tous les réguliers sont placés avant le moindre remplaçant, peu importe la position à combler.
      Chacun joue d'abord à sa position; un joueur en trop comble ensuite un trou ailleurs.
-     Au centre: les réguliers d'abord (vrais centres, puis ailiers A/C), puis les remplaçants (vrais centres, puis A/C). */
+     Seule exception, au centre: un vrai centre remplaçant passe avant un régulier qui n'est pas un centre de nature (A/C). */
   const tier=p=>p.s==='S'?1:0;
-  const by={G:[],DG:[],DD:[],C:[],A:[]};
+  const by={G:[],DG:[],DD:[],C:[],A:[],AG:[],AD:[]};
   list.forEach(p=>by[p.p].push(p));
+  const isWg=p=>p.p==='A'||p.p==='AG'||p.p==='AD';
+  const cF=p=>p.p==='A'?!!p.x:(p.p==='AG'||p.p==='AD')?(((+p.x||0)&1)===1):false; /* peut aussi jouer centre */
+  const oF=p=>(p.p==='AG'||p.p==='AD')&&(((+p.x||0)&2)===2); /* peut aussi jouer de l'autre côté */
+  const WG=by.A.concat(by.AG,by.AD);
   const role={};
   const cnt=(...ks)=>Object.values(role).filter(v=>ks.includes(v)).length;
   shuffle(by.G).sort((x,y)=>tier(x)-tier(y)).slice(0,2).forEach(p=>{role[p.id]='G';});
-  /* Centres: un régulier passe toujours avant un remplaçant, même si c'est un ailier A/C; à statut égal, le vrai centre passe d'abord */
-  shuffle(by.C.concat(by.A.filter(p=>p.x))).sort((x,y)=>tier(x)-tier(y)||(x.p==='C'?0:1)-(y.p==='C'?0:1)).slice(0,4).forEach(p=>{role[p.id]='C';});
-  const D=by.DG.concat(by.DD),F=[...by.C,...by.A];
+  /* Centres: les vrais centres d'abord (réguliers, puis remplaçants), puis les ailiers A/C (réguliers, puis remplaçants).
+     Un centre remplaçant de position naturelle passe donc avant un régulier qui n'est pas un centre de nature. */
+  shuffle(by.C.concat(WG.filter(cF))).sort((x,y)=>(x.p==='C'?0:1)-(y.p==='C'?0:1)||tier(x)-tier(y)).slice(0,4).forEach(p=>{role[p.id]='C';});
+  const D=by.DG.concat(by.DD),F=[...by.C,...WG];
   [0,1].forEach(tr=>{
     const dT=shuffle(D.filter(p=>tier(p)===tr));
     const fT=()=>shuffle(F.filter(p=>tier(p)===tr&&!role[p.id]));
@@ -308,17 +316,35 @@ function pickPlayers(list){
   }
   /* Avant complet mais pas assez de centres: les meilleurs ailiers jouent au centre plutôt que de laisser un trou */
   list.filter(p=>role[p.id]==='A').sort((x,y)=>y.r-x.r).forEach(p=>{if(cnt('C')<4&&(cnt('C','A')===12||cnt('A')>8))role[p.id]='C';});
+  /* Côtés des ailiers: chacun joue d'abord de son côté (AG à gauche, AD à droite). Si un côté est trop plein,
+     des joueurs passent de l'autre côté: ceux qui ont l'option d'abord, puis les remplaçants avant les réguliers.
+     Les autres (ailiers sans côté, centres ou défenseurs qui jouent à l'aile) complètent le côté le moins rempli. */
+  const Wp=list.filter(p=>role[p.id]==='A');
+  const Lw=shuffle(Wp.filter(p=>p.p==='AG')),Rw=shuffle(Wp.filter(p=>p.p==='AD')),Fx=shuffle(Wp.filter(p=>p.p!=='AG'&&p.p!=='AD'));
+  const mv=(from,to,n)=>{from.sort((x,y)=>(oF(x)?0:1)-(oF(y)?0:1)||tier(y)-tier(x));for(let i=0;i<n;i++)to.push(from.shift());};
+  if(Lw.length>4)mv(Lw,Rw,Lw.length-4);
+  if(Rw.length>4)mv(Rw,Lw,Rw.length-4);
+  Fx.forEach(p=>{if(Lw.length<Rw.length||(Lw.length===Rw.length&&Math.random()<.5))Lw.push(p);else Rw.push(p);});
+  Lw.forEach((p,i)=>{if(i<4)role[p.id]='AG';else delete role[p.id];});
+  Rw.forEach((p,i)=>{if(i<4)role[p.id]='AD';else delete role[p.id];});
   return role;
 }
 /*END*/
 
 (function(){
-const POS={G:'Gardien',DG:'Défenseur gauche',DD:'Défenseur droit',C:'Centre',A:'Ailier'};
-const SEGL={G:'Gardien',C:'Centre',A:'Ailier',DG:'Déf. gauche',DD:'Déf. droit'};
-const PL={G:'Gardiens',DG:'Défenseurs gauches',DD:'Défenseurs droits',C:'Centres',A:'Ailiers'};
-const xval=p=>p.p==='A'?!!p.x:(p.p==='DG'||p.p==='DD')?(p.x===true?1:Math.max(0,Math.min(8,Math.round(+p.x)||0))):false; /* A: vrai/faux; défenseur: priorité 0 (non) à 8 */
-const XP=k=>k==='A'||k==='DG'||k==='DD'; /* postes avec la case « peut jouer une autre position » (A: centre; DG/DD: ailier) */
-const ORDER=['G','DG','DD','C','A'],SEGORD=['G','C','A','DG','DD'];
+const POS={G:'Gardien',DG:'Défenseur gauche',DD:'Défenseur droit',C:'Centre',A:'Ailier',AG:'Ailier gauche',AD:'Ailier droit'};
+const SEGL={G:'Gardien',C:'Centre',A:'Ailier',AG:'Ail. gauche',AD:'Ail. droit',DG:'Déf. gauche',DD:'Déf. droit'};
+const PL={G:'Gardiens',DG:'Défenseurs gauches',DD:'Défenseurs droits',C:'Centres',A:'Ailiers',AG:'Ailiers gauches',AD:'Ailiers droits'};
+const xval=p=>p.p==='A'?!!p.x:(p.p==='AG'||p.p==='AD')?(p.x===true?1:Math.max(0,Math.min(3,Math.round(+p.x)||0))):(p.p==='DG'||p.p==='DD')?(p.x===true?1:Math.max(0,Math.min(8,Math.round(+p.x)||0))):false; /* A: vrai/faux (centre); AG/AD: 1 = peut jouer centre, 2 = peut jouer de l'autre côté; défenseur: priorité 0 (non) à 8 */
+const XP=k=>k==='A'||k==='AG'||k==='AD'||k==='DG'||k==='DD';
+const isW=k=>k==='A'||k==='AG'||k==='AD'; /* postes d'ailier */
+const kindOf=p=>isW(p.p)?'A':p.p; /* poste de case occupé par défaut */
+const cOK=p=>p.p==='A'?!!p.x:(p.p==='AG'||p.p==='AD')?((xval(p)&1)===1):false;
+const oOK=p=>(p.p==='AG'||p.p==='AD')&&((xval(p)&2)===2);
+const sb=(v,b,on)=>on?(v|b):(v&~b);
+const pillTxt=p=>{const v=xval(p);if(p.p==='DG'||p.p==='DD')return v?p.p+'/A'+v:p.p;if(p.p==='A')return v?'A/C':'A';if(p.p==='AG'||p.p==='AD')return p.p+((v&2)?(p.p==='AG'?'/AD':'/AG'):'')+((v&1)?'/C':'');return p.p;}; /* postes avec la case « peut jouer une autre position » (A: centre; DG/DD: ailier) */
+const SLK=['G','DG','DD','C','A']; /* postes des cases d'équipe */
+const ORDER=['G','DG','DD','C','A','AG','AD'],SEGORD=['G','C','A','DG','DD'],SEGFORM=['G','C','A','AG','AD','DG','DD'];
 const IDEAL={G:1,C:2,A:4,DD:2,DG:2};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -337,7 +363,7 @@ function samples(){
   const L=[['Marc','G',7],['Éric','G',5],['Simon','DG',8],['Patrick','DG',6],['Guy','DG',5],['Luc','DG',4],
     ['Dave','DD',7],['Rémi','DD',6],['Yan','DD',5],['Vincent','DD',4],
     ['Alex','C',9],['Mathieu','C',8],['Kevin','C',6],['Fred','C',4],
-    ['Jean-Philippe','A',7],['Pascal','A',7],['Steve','A',6],['Nicolas','A',6],['Olivier','A',5],['Martin','A',5],['Maxime','A',4],['Sébastien','A',3]];
+    ['Jean-Philippe','AG',7],['Pascal','AD',7],['Steve','AG',6],['Nicolas','AD',6],['Olivier','AG',5],['Martin','AD',5],['Maxime','AG',4],['Sébastien','AD',3]];
   return L.map(([n,p,r])=>({id:uid(),n,p,r,s:['Fred','Maxime','Sébastien'].includes(n)?'S':'R',x:n==='Nicolas',ex:true}));
 }
 function load(){
@@ -379,14 +405,22 @@ const P=id=>S.players.find(p=>p.id===id);
 const byName=(a,b)=>a.n.localeCompare(b.n,'fr');
 const byRate=(a,b)=>b.r-a.r||byName(a,b);
 const presentList=()=>S.players.filter(p=>S.present[p.id]);
-const canRoles=p=>p.p==='C'?['C','A']:p.p==='A'&&p.x?['A','C']:p.p==='DG'?['DG','DD']:p.p==='DD'?['DD','DG']:[p.p];
+const canRoles=p=>p.p==='C'?['C','A']:isW(p.p)?(cOK(p)?['A','C']:['A']):p.p==='DG'?['DG','DD']:p.p==='DD'?['DD','DG']:[p.p];
 const STL={R:'Régulier',S:'Remplaçant'};
+const fam=k=>k==='DG'||k==='DD'?'D':isW(k)?'W':'';
+const carryX=(o,n,x)=>fam(n)&&fam(n)===fam(o)?(fam(n)==='W'?((+xval({p:o,x})||0)&1):x):false; /* la case suit seulement dans la même famille; ailier: seul « centre » est conservé */
+const wingBox=(p,id)=>{ /* cases des ailiers; id vide = formulaire d'ajout */
+  const v=+xval(p)||0,dat=k=>id?`data-f="${k}" data-id="${id}"`:`id="d${k}"`;
+  if(p.p==='A')return `<label class="xrow"><input type="checkbox" ${dat('x')} ${v?'checked':''}> Peut aussi jouer centre</label>`;
+  if(p.p==='AG'||p.p==='AD')return `<label class="xrow"><input type="checkbox" ${dat('xo')} ${v&2?'checked':''}> Peut aussi jouer ${p.p==='AG'?'à droite':'à gauche'}</label><label class="xrow"><input type="checkbox" ${dat('x')} ${v&1?'checked':''}> Peut aussi jouer centre</label>`;
+  return '';
+};
 const wingSel=(f,id,v)=>{
   /* Un choix déjà pris par un autre défenseur de la ligue disparaît de la liste */
   const taken=new Set(S.players.filter(q=>(q.p==='DG'||q.p==='DD')&&q.id!==id&&xval(q)).map(xval));
   const opts=[[0,'Non'],...[1,2,3,4,5,6,7,8].filter(k=>!taken.has(k)||k===+v).map(k=>[k,'Oui, '+(k===1?'1er':k+'e')+' choix'])];
   return `<label class="fld"><span>Peut jouer ailier (priorité s'il manque d'attaquants)</span><select ${f==='dxs'?'id="dxs"':`data-f="${f}" data-id="${id}"`}>${opts.map(([k,t])=>`<option value="${k}"${+v===k?' selected':''}>${t}</option>`).join('')}</select></label>`;};
-const seg=(act,val,id,opts=SEGORD,lab=SEGL)=>`<div class="seg${opts.length===2?' two':''}">`+opts.map(k=>`<button type="button" class="${val===k?'on':''}" aria-pressed="${val===k}" data-a="${act}" data-v="${k}"${id?` data-id="${id}"`:''}>${lab[k]}</button>`).join('')+'</div>';
+const seg=(act,val,id,opts=SEGFORM,lab=SEGL)=>`<div class="seg${opts.length===2?' two':opts.length===7?' seven':''}">`+opts.map(k=>`<button type="button" class="${val===k?'on':''}" aria-pressed="${val===k}" data-a="${act}" data-v="${k}"${id?` data-id="${id}"`:''}>${lab[k]}</button>`).join('')+'</div>';
 
 /* ---------- Vue Joueurs ---------- */
 function viewPlayers(){
@@ -406,7 +440,7 @@ function viewPlayers(){
   <label class="fld"><span>Nom</span><input id="dn" type="text" maxlength="40" autocomplete="off" placeholder="Ex.: Marc" value="${esc(S.draft.n)}"></label>
   <div class="fld"><span>Poste</span>${seg('draftPos',S.draft.p)}</div>
   <p class="hint">Un centre peut aussi jouer ailier.</p>
-  ${S.draft.p==='A'?`<label class="xrow"><input type="checkbox" id="dx" ${S.draft.x?'checked':''}> Peut aussi jouer centre</label>`:XP(S.draft.p)?wingSel('dxs','',xval({p:S.draft.p,x:S.draft.x})):''}
+  ${isW(S.draft.p)?wingBox({p:S.draft.p,x:S.draft.x},''):XP(S.draft.p)?wingSel('dxs','',xval({p:S.draft.p,x:S.draft.x})):''}
   <div class="fld"><span>Statut</span>${seg('draftStat',S.draft.s,'',['R','S'],STL)}</div>
   <label class="fld"><span>Cote : <output id="dro">${S.draft.r}</output> sur 10</span><input id="dr" type="range" min="1" max="10" step="1" value="${S.draft.r}"></label>
   <p class="hint">1-3 débutant · 4-6 moyen · 7-8 fort · 9-10 très fort</p>
@@ -422,11 +456,11 @@ function viewPlayers(){
           <label class="fld"><span>Nom</span><input type="text" maxlength="40" data-f="name" data-id="${p.id}" value="${esc(p.n)}"></label>
           <div class="fld"><span>Poste</span>${seg('setPos',p.p,p.id)}</div>
           <div class="fld"><span>Statut</span>${seg('setStat',p.s,p.id,['R','S'],STL)}</div>
-          ${p.p==='A'?`<label class="xrow"><input type="checkbox" data-f="x" data-id="${p.id}" ${p.x?'checked':''}> Peut aussi jouer centre</label>`:XP(p.p)?wingSel('xs',p.id,xval(p)):''}
+          ${isW(p.p)?wingBox(p,p.id):XP(p.p)?wingSel('xs',p.id,xval(p)):''}
           <label class="fld"><span>Cote : <output id="ero">${p.r}</output> sur 10</span><input type="range" min="1" max="10" step="1" data-f="rate" data-id="${p.id}" value="${p.r}"></label>
           <div class="row2"><button class="btn danger" data-a="del" data-id="${p.id}">${S.confirmDel===p.id?'Confirmer':'Supprimer'}</button><button class="btn primary" data-a="done">Terminé</button></div></div>`;
       }else{
-        h+=`<${ro?'div':'button'} class="row${p.s==='S'?' sub':''}"${ro?'':` data-a="edit" data-id="${p.id}"`}><span class="nm">${esc(p.n)}${p.ex?' <span class="hint">(exemple)</span>':''}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':xval(p)&&(p.p==='DG'||p.p==='DD')?p.p+'/A'+xval(p):p.p}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<span class="rt">${p.r}</span></${ro?'div':'button'}>`;
+        h+=`<${ro?'div':'button'} class="row${p.s==='S'?' sub':''}"${ro?'':` data-a="edit" data-id="${p.id}"`}><span class="nm">${esc(p.n)}${p.ex?' <span class="hint">(exemple)</span>':''}</span><span class="pill ${p.p}">${pillTxt(p)}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<span class="rt">${p.r}</span></${ro?'div':'button'}>`;
       }
     });
     h+='</div>';
@@ -444,11 +478,11 @@ function viewPlayers(){
 
 /* ---------- Vue Présences ---------- */
 function viewPresence(){
-  const pr=presentList(),c={};ORDER.forEach(k=>{c[k]=0;});pr.forEach(p=>c[p.p]++);
+  const pr=presentList(),c={};ORDER.forEach(k=>{c[k]=0;});pr.forEach(p=>c[kindOf(p)]++);
   let h=`<section class="card"><h2>Qui joue ce soir?</h2>
     <div class="chips">${SEGORD.map(k=>`<span class="chip">${PL[k]} <b>${c[k]}</b></span>`).join('')}<span class="chip tot">Présents <b>${pr.length}</b></span></div>
     <p class="hint"><span class="tag sub">Rempl.</span> = remplaçant, placé seulement s'il manque du monde.</p>
-    <div class="row2"><button class="btn" data-a="all">Tous présents</button><button class="btn" data-a="none">Aucun</button></div></section>`;
+    <div class="row2"><button class="btn" data-a="all">Tous les réguliers</button><button class="btn" data-a="none">Aucun</button></div></section>`;
   if(!S.players.length)h+=`<p class="hint">Ajoute d'abord des joueurs dans l'onglet Joueurs.</p>`;
   ORDER.forEach(k=>{
     const L=S.players.filter(p=>p.p===k).sort(byName);
@@ -464,11 +498,11 @@ const tOf=(k,i)=>k==='G'?i:k==='A'?(i>>2):(i>>1);
 const val=id=>{const p=id&&P(id);return p?p.r:0;};
 const rng=a=>Math.max(...a)-Math.min(...a);
 const lineOf=(k,i)=>k==='G'?'':k==='A'?'Trio '+(((i>>1)&1)+1):(k==='C'?'Trio ':'Paire ')+((i&1)+1);
-function find(id,sl){sl=sl||S.teams.slots;for(const k of ORDER){const i=sl[k].indexOf(id);if(i>=0)return {k,i,t:tOf(k,i)};}return null;}
+function find(id,sl){sl=sl||S.teams.slots;for(const k of SLK){const i=sl[k].indexOf(id);if(i>=0)return {k,i,t:tOf(k,i)};}return null;}
 function evalSlots(sl){
   const e={tot:[0,0],n:[0,0],pair:[0,0,0,0],trio:[0,0,0,0],sum:[{},{}],cnt:[{},{}]};
-  [0,1].forEach(t=>ORDER.forEach(k=>{e.sum[t][k]=0;e.cnt[t][k]=0;}));
-  ORDER.forEach(k=>sl[k].forEach((id,i)=>{
+  [0,1].forEach(t=>SLK.forEach(k=>{e.sum[t][k]=0;e.cnt[t][k]=0;}));
+  SLK.forEach(k=>sl[k].forEach((id,i)=>{
     if(!id)return;
     const t=tOf(k,i),v=val(id);
     e.tot[t]+=v;e.n[t]++;e.sum[t][k]+=v;e.cnt[t][k]++;
@@ -482,7 +516,7 @@ function candidates(id){
   const sl=S.teams.slots,a=find(id),k=a.k,out=[];
   const type=(k==='DG'||k==='DD')?'pair':(k==='C'||k==='A')?'trio':null;
   const score=c=>{const e=evalSlots(c);return {diff:Math.abs(e.tot[0]-e.tot[1]),lines:type?rng(e[type]):null};};
-  const clone=()=>{const c={};ORDER.forEach(x=>{c[x]=sl[x].slice();});return c;};
+  const clone=()=>{const c={};SLK.forEach(x=>{c[x]=sl[x].slice();});return c;};
   sl[k].forEach((oid,j)=>{
     if(j===a.i)return;
     const c=clone();c[k][a.i]=oid;c[k][j]=id;
@@ -492,7 +526,7 @@ function candidates(id){
   const me=P(id);
   S.teams.bench.map(P).filter(Boolean).forEach(b=>{
     if(!canRoles(b).includes(k))return;
-    if(b.s==='S'&&me.s!=='S'&&!(k==='C'&&b.p==='C'&&me.p==='A'))return;
+    if(b.s==='S'&&me.s!=='S'&&!(k==='C'&&b.p==='C'&&isW(me.p)))return;
     const c=clone();c[k][a.i]=b.id;
     out.push({grp:'bench',w:'p:'+b.id,p:b,where:'Au banc',sc:score(c)});
   });
@@ -511,7 +545,7 @@ function slot(id,cap,lab){
   const p=id&&P(id);
   if(!p)return `<div class="slot empty"><span class="cap"><span class="cl"><b class="pos ${cap}">${lab}</b></span></span><span class="nm2">Libre</span></div>`;
   const sub=p.s==='S';
-  return `<button class="slot${sub?' sub':''}${S.sel===id?' sel':''}" data-a="sel" data-id="${id}"><span class="cap"><span class="cl"><b class="pos ${cap}">${lab}</b>${p.p==='C'&&cap==='A'?'<i class="tg">Centre</i>':''}${p.p==='A'&&p.x?'<i class="tg ac">A/C</i>':''}${(cap==='A'||cap==='C')&&(p.p==='DG'||p.p==='DD')?'<i class="tg">Défenseur</i>':''}${cap==='C'&&p.p==='A'&&!p.x?'<i class="tg">Ailier</i>':''}${(cap==='DG'||cap==='DD')&&p.p!==cap?`<i class="tg">${p.p==='DG'||p.p==='DD'?'Joue '+(cap==='DG'?'gauche':'droite'):'Attaquant'}</i>`:''}${sub?'<i class="tg sub">Rempl.</i>':''}</span><span class="rt2">${p.r}</span></span><span class="nm2">${esc(p.n)}</span></button>`;
+  return `<button class="slot${sub?' sub':''}${S.sel===id?' sel':''}" data-a="sel" data-id="${id}"><span class="cap"><span class="cl"><b class="pos ${cap}">${lab}</b>${p.p==='C'&&cap==='A'?'<i class="tg">Centre</i>':''}${isW(p.p)&&cOK(p)?'<i class="tg ac">A/C</i>':''}${cap==='A'&&p.p==='AG'&&lab==='AD'?'<i class="tg">Joue à droite</i>':''}${cap==='A'&&p.p==='AD'&&lab==='AG'?'<i class="tg">Joue à gauche</i>':''}${(cap==='A'||cap==='C')&&(p.p==='DG'||p.p==='DD')?'<i class="tg">Défenseur</i>':''}${cap==='C'&&isW(p.p)&&!cOK(p)?'<i class="tg">Ailier</i>':''}${(cap==='DG'||cap==='DD')&&p.p!==cap?`<i class="tg">${p.p==='DG'||p.p==='DD'?'Joue '+(cap==='DG'?'gauche':'droite'):'Attaquant'}</i>`:''}${sub?'<i class="tg sub">Rempl.</i>':''}</span><span class="rt2">${p.r}</span></span><span class="nm2">${esc(p.n)}</span></button>`;
 }
 function teamCard(t){
   const sl=S.teams.slots,e=evalSlots(sl),name=t?'Noir':'Blanc',cls=t?'b':'w';
@@ -532,12 +566,12 @@ function teamCard(t){
 function absentCard(){
   const L=S.players.filter(p=>p.s!=='S'&&!S.present[p.id]).sort(byName);
   if(!L.length)return '';
-  return `<section class="card"><h2>Réguliers absents (${L.length})</h2><p class="hint">Décochés dans l'onglet Présences. Ils ne sont pas placés dans les équipes.</p><div class="list">`+L.map(p=>`<div class="row"><span class="nm">${esc(p.n)}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':xval(p)&&(p.p==='DG'||p.p==='DD')?p.p+'/A'+xval(p):p.p}</span></div>`).join('')+'</div></section>';
+  return `<section class="card"><h2>Réguliers absents (${L.length})</h2><p class="hint">Décochés dans l'onglet Présences. Ils ne sont pas placés dans les équipes.</p><div class="list">`+L.map(p=>`<div class="row"><span class="nm">${esc(p.n)}</span><span class="pill ${p.p}">${pillTxt(p)}</span></div>`).join('')+'</div></section>';
 }
 function benchCard(){
   const L=S.teams.bench.map(P).filter(Boolean).sort(byName);
   if(!L.length)return '';
-  return `<section class="card"><h2>Banc (${L.length})</h2><p class="hint">Présents mais non placés: les équipes sont pleines, ou les remplaçants ne sont pas nécessaires. Pour en placer un à la place d'un autre, touche ce joueur dans l'équipe.</p><div class="list">`+L.map(p=>`<div class="row${p.s==='S'?' sub':''}"><span class="nm">${esc(p.n)}</span><span class="pill ${p.p}">${p.p==='A'&&p.x?'A/C':xval(p)&&(p.p==='DG'||p.p==='DD')?p.p+'/A'+xval(p):p.p}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<button class="mini" data-a="toTeam" data-t="A" data-id="${p.id}">Blanc</button><button class="mini" data-a="toTeam" data-t="B" data-id="${p.id}">Noir</button></div>`).join('')+'</div></section>';
+  return `<section class="card"><h2>Banc (${L.length})</h2><p class="hint">Présents mais non placés: les équipes sont pleines, ou les remplaçants ne sont pas nécessaires. Pour en placer un à la place d'un autre, touche ce joueur dans l'équipe.</p><div class="list">`+L.map(p=>`<div class="row${p.s==='S'?' sub':''}"><span class="nm">${esc(p.n)}</span><span class="pill ${p.p}">${pillTxt(p)}</span>${p.s==='S'?'<span class="tag sub">Rempl.</span>':''}<button class="mini" data-a="toTeam" data-t="A" data-id="${p.id}">Blanc</button><button class="mini" data-a="toTeam" data-t="B" data-id="${p.id}">Noir</button></div>`).join('')+'</div></section>';
 }
 function teamText(){
   const sl=S.teams.slots,e=evalSlots(sl),nm=id=>id&&P(id)?P(id).n:'—';
@@ -582,12 +616,14 @@ function drawPage(){
   txt(S.hideR?lab:`${lab} · ${e.tot[0]} vs ${e.tot[1]}`,W-M,78,`700 24px ${BODY}`,INK,'right');
   txt(new Date().toLocaleDateString('fr-CA',{dateStyle:'full'}),W-M,106,`500 19px ${BODY}`,MUTED,'right');
   c.fillStyle=ACC;c.fillRect(M,120,W-2*M,6);
-  const tagsFor=(p,cap)=>{
+  const tagsFor=(p,cap,lab)=>{
     const t=[],D=p.p==='DG'||p.p==='DD';
     if(p.p==='C'&&cap==='A')t.push('Centre');
-    if(p.p==='A'&&p.x)t.push('A/C');
+    if(isW(p.p)&&cOK(p))t.push('A/C');
+    if(cap==='A'&&p.p==='AG'&&lab==='AD')t.push('Joue à droite');
+    if(cap==='A'&&p.p==='AD'&&lab==='AG')t.push('Joue à gauche');
     if((cap==='A'||cap==='C')&&D)t.push('Défenseur');
-    if(cap==='C'&&p.p==='A'&&!p.x)t.push('Ailier');
+    if(cap==='C'&&isW(p.p)&&!cOK(p))t.push('Ailier');
     if((cap==='DG'||cap==='DD')&&p.p!==cap)t.push(D?'Joue '+(cap==='DG'?'gauche':'droite'):'Attaquant');
     if(p.s==='S')t.push('Rempl.');
     return t;
@@ -605,7 +641,7 @@ function drawPage(){
     const px=x+(sub?18:14);
     txt(lab,px,y+27,`700 19px ${BODY}`,KC[cap]||INK);
     c.font=`700 19px ${BODY}`;const cw=c.measureText(lab).width;
-    const tg=tagsFor(p,cap).join(' · ');
+    const tg=tagsFor(p,cap,lab).join(' · ');
     if(tg){const mw=w-(px-x)-cw-70;txt(tg,px+cw+8,y+27,fit(tg,Math.max(40,mw),14,10,600,BODY),sub?SUB:MUTED);}
     if(!S.hideR)txt(String(p.r),x+w-12,y+34,`700 34px ${COND}`,INK,'right');
     txt(p.n,px,y+CH-16,fit(p.n,w-(px-x)-12,30,15,700,BODY),INK);
@@ -695,11 +731,13 @@ function viewRules(){
   card('Qui joue en premier',[
     '<b>Les réguliers passent toujours avant les remplaçants</b>, peu importe la position à combler.',
     'Un remplaçant sert seulement à boucher un trou qui reste après avoir placé tous les réguliers présents.',
-    '<b>Au centre:</b> un régulier passe avant un remplaçant, même si c\'est un ailier qui peut jouer centre (A/C). À statut égal, un vrai centre passe avant un A/C.',
+    '<b>Tous les réguliers:</b> le bouton de l\'onglet Présences coche seulement les réguliers. Les remplaçants se cochent un à un.',
+    '<b>Au centre:</b> les vrais centres passent d\'abord (réguliers, puis remplaçants), puis les ailiers qui peuvent jouer centre (A/C). Un centre remplaçant, dont c\'est la position naturelle, passe donc avant un régulier qui n\'est pas un centre de nature.',
     'Gardien: un seul par équipe, un régulier avant un remplaçant. Impossible d\'avoir 2 gardiens d\'un côté et aucun de l\'autre.'])+
   card('Positions flexibles',[
     '<b>Centre:</b> peut aussi jouer ailier. <b>Ailier A/C:</b> peut aussi jouer centre.',
-    '<b>Ailier gauche (AG) ou droit (AD):</b> une fois les équipes formées, chaque ailier reçoit son côté dans le trio: AG à gauche du centre, AD à droite. Le système l\'attribue, il n\'y a pas de préférence de côté pour les ailiers.',
+    '<b>Ailier gauche (AG) ou droit (AD):</b> joue d\'abord de son côté. Il passe de l\'autre côté seulement si ce côté est plein. Dans ce cas, ceux qui ont coché « peut aussi jouer à droite / à gauche » sont déplacés en premier, puis les remplaçants, puis les réguliers (étiquette « Joue à droite » ou « Joue à gauche »).',
+    '<b>Ailier (sans côté):</b> peut jouer des deux côtés. Il complète le côté qui manque de joueurs.',
     '<b>Défenseur gauche ou droit:</b> joue d\'abord de son côté. Il passe de l\'autre côté seulement s\'il en manque.',
     '<b>Défenseur qui peut jouer ailier:</b> choisis « Oui » avec une priorité de 1 à 8 (étiquette DG/A1, DD/A2, etc.). Quand il manque d\'attaquants, le 1er choix est envoyé à l\'avant en premier, puis le 2e, puis le 3e, et ainsi de suite. Un numéro déjà donné à un défenseur n\'est plus offert aux autres. À priorité égale, les remplaçants passent avant les réguliers.',
     '<b>Trous à la défense:</b> s\'il reste des attaquants disponibles, ils comblent la défense, même sans défenseur du bon côté (étiquette « Attaquant »).',
@@ -734,7 +772,7 @@ function viewTeams(){
   });
   S.teams.bench.map(P).filter(Boolean).filter(b=>b.s!=='S').forEach(b=>{
     const roles=canRoles(b);
-    const q=roles.map(k=>S.teams.slots[k].map(x=>x&&P(x)).find(x=>x&&x.s==='S'&&!(k==='C'&&b.p==='A'&&x.p==='C'))).find(Boolean);
+    const q=roles.map(k=>S.teams.slots[k].map(x=>x&&P(x)).find(x=>x&&x.s==='S'&&!(k==='C'&&isW(b.p)&&x.p==='C'))).find(Boolean);
     if(q)h+=`<div class="warn">${esc(b.n)} (régulier) est au banc pendant que ${esc(q.n)} (remplaçant) joue.</div>`;
   });
   h+=`<section class="card"><div class="balance"><div><h2>${lab}</h2><small class="hint">Blanc ${e.tot[0]} · Noir ${e.tot[1]}</small></div><div class="big">${diff}<small>d'écart</small></div></div>
@@ -972,7 +1010,7 @@ function exportText(){return JSON.stringify(S.players.map(p=>({n:p.n,p:p.p,r:p.r
 
 /* ---------- Actions ---------- */
 const A={
-  draftPos(el){const o=S.draft.p;S.draft.p=el.dataset.v;if(!XP(S.draft.p)||(o==='A')!==(S.draft.p==='A'))S.draft.x=false;render();},
+  draftPos(el){const o=S.draft.p;S.draft.p=el.dataset.v;S.draft.x=carryX(o,S.draft.p,S.draft.x);render();},
   draftStat(el){S.draft.s=el.dataset.v;render();},
   setStat(el){const p=P(el.dataset.id);if(p){p.s=el.dataset.v;p.ex=false;S.teams=null;save();render();}},
   add(){
@@ -983,14 +1021,14 @@ const A={
   },
   edit(el){S.editing=el.dataset.id;S.confirmDel=null;render();},
   done(){S.editing=null;S.confirmDel=null;render();},
-  setPos(el){const p=P(el.dataset.id);if(p){const o=p.p;p.p=el.dataset.v;if(!XP(p.p)||(o==='A')!==(p.p==='A'))p.x=false;p.ex=false;S.teams=null;save();render();}},
+  setPos(el){const p=P(el.dataset.id);if(p){const o=p.p;p.p=el.dataset.v;p.x=carryX(o,p.p,p.x);p.ex=false;S.teams=null;save();render();}},
   del(el){
     const id=el.dataset.id;
     if(S.confirmDel!==id){S.confirmDel=id;render();return;}
     S.players=S.players.filter(p=>p.id!==id);delete S.present[id];S.editing=null;S.confirmDel=null;S.teams=null;save();render();
   },
   clearEx(){S.players=S.players.filter(p=>!p.ex);S.teams=null;save();render();},
-  all(){S.players.forEach(p=>{S.present[p.id]=true;});S.teams=null;save();render();},
+  all(){S.players.forEach(p=>{S.present[p.id]=p.s!=='S';});S.teams=null;save();render();},
   none(){S.present={};S.teams=null;save();render();},
   form(){
     const L=presentList().map(p=>({id:p.id,p:p.p,s:p.s,r:p.r,x:xval(p)}));if(L.length<2)return;
@@ -1199,10 +1237,12 @@ main.addEventListener('change',e=>{
   else if(el.id==='lgsel'){S.cur=el.value;S.teams=null;S.sel=null;S.editing=null;S.confirmLg=false;S.msg='';try{localStorage.setItem(LKEY,JSON.stringify({leagues:S.leagues,cur:S.cur}));}catch(x){}render();}
   else if(el.id==='avoid'){S.avoid=el.checked;try{localStorage.setItem('hockey-avoid',S.avoid?'1':'0');}catch(x){}}
   else if(el.id==='bkfile'){const fl=el.files&&el.files[0];if(fl){const rd=new FileReader();rd.onload=()=>parseBackup(String(rd.result));rd.readAsText(fl);}}
-  else if(el.id==='dx'){S.draft.x=el.checked;}
+  else if(el.id==='dx'){S.draft.x=S.draft.p==='A'?el.checked:sb(+xval({p:S.draft.p,x:S.draft.x})||0,1,el.checked);}
+  else if(el.id==='dxo'){S.draft.x=sb(+xval({p:S.draft.p,x:S.draft.x})||0,2,el.checked);}
   else if(el.id==='dxs'){S.draft.x=+el.value;}
   else if(el.dataset.f==='xs'){const p=P(el.dataset.id);if(p){p.x=+el.value;p.ex=false;S.teams=null;save();render();}}
-  else if(el.dataset.f==='x'){const p=P(el.dataset.id);if(p){p.x=el.checked;p.ex=false;S.teams=null;save();}}
+  else if(el.dataset.f==='x'){const p=P(el.dataset.id);if(p){p.x=p.p==='A'?el.checked:sb(+xval(p)||0,1,el.checked);p.ex=false;S.teams=null;save();}}
+  else if(el.dataset.f==='xo'){const p=P(el.dataset.id);if(p){p.x=sb(+xval(p)||0,2,el.checked);p.ex=false;S.teams=null;save();}}
   else if(el.dataset.f==='name'){
     const p=P(el.dataset.id),v=el.value.trim();
     if(p&&v){p.n=v;p.ex=false;S.teams=null;save();}
